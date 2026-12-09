@@ -76,10 +76,10 @@ public class ToolExecutor(
 
                 when (val decision = gate.check(spec, validated.args, grants, requestedChats)) {
                     is CapabilityGate.Decision.Denied -> return deny(decision.reason, decision.detail)
-                    is CapabilityGate.Decision.NeedsGrant -> {
-                        record(auditId, call, spec, digest, decision.detail, null, AuditEntry.Decision.DENY, DenyReason.NO_CAPABILITY, null, now)
-                        return ProposalOutcome.Denied(DenyReason.NO_CAPABILITY, auditId)
-                    }
+                    is CapabilityGate.Decision.NeedsGrant ->
+                        // Counts toward the circuit breaker: repeated attempts without a grant are
+                        // the same "model keeps pushing" signal as any other denial.
+                        return deny(DenyReason.NO_CAPABILITY, decision.detail)
                     CapabilityGate.Decision.Allowed -> Unit
                 }
 

@@ -29,6 +29,7 @@ class AgentSecurityTest {
 
     private fun executor(
         enabled: Boolean = true,
+        knownChats: Set<String> = setOf("chat1"),
         confirm: ConfirmationProvider = ConfirmationProvider.AutoDeny,
         tools: Map<ToolName, Tool> = mapOf(
             ToolName.SEARCH_MEMORY to echoTool,
@@ -41,7 +42,7 @@ class AgentSecurityTest {
         val registry = ToolRegistry()
         return ToolExecutor(
             registry = registry,
-            validator = ArgValidator(registry, knownChatIds = setOf("chat1"), knownPersonIds = setOf("p1")),
+            validator = ArgValidator(registry, knownChatIds = knownChats, knownPersonIds = setOf("p1")),
             gate = CapabilityGate(clock),
             audit = audit,
             clockMs = clock,
@@ -88,13 +89,25 @@ class AgentSecurityTest {
 
     @Test
     fun `scope violation is denied before any read`() = runTest {
-        val ex = executor()
+        // chat2 exists, but the grant only covers chat1: this is a scope decision, not a parse error.
+        val ex = executor(knownChats = setOf("chat1", "chat2"))
         val out = ex.propose(
             RawToolCall("SEARCH_MEMORY", mapOf("query" to "passport", "chat_ids" to "chat2")),
             listOf(readGrant), 0,
         )
         assertTrue(out is ProposalOutcome.Denied)
         assertEquals(DenyReason.SCOPE_VIOLATION, out.reason)
+        assertEquals(0, executed)
+    }
+
+    @Test
+    fun `a chat id the app has never seen is refused as semantic`() = runTest {
+        val ex = executor()
+        val out = ex.propose(
+            RawToolCall("SEARCH_MEMORY", mapOf("query" to "passport", "chat_ids" to "chat-does-not-exist")),
+            listOf(readGrant), 0,
+        )
+        assertEquals(DenyReason.SEMANTIC, (out as ProposalOutcome.Denied).reason)
         assertEquals(0, executed)
     }
 
