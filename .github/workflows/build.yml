@@ -48,6 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure resilient downloads
+        run: |
+          # Maven Central rate-limits shared runner IPs (HTTP 429). Retry instead of failing a run.
+          echo 'org.gradle.internal.repository.max.retries=5' >> gradle.properties
+          echo 'org.gradle.internal.repository.initial.backoff=2000' >> gradle.properties
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -76,14 +82,16 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
       - name: Assemble debug APK
         id: apk
         continue-on-error: true
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
 
       - name: Report diagnostics to issue #1
         if: always()
@@ -206,7 +214,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -o pipefail
-          gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee native.log
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee native.log
       - name: Show packaged native libraries
         if: always()
         run: |

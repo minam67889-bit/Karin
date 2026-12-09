@@ -2,7 +2,8 @@
 pluginManagement {
     repositories {
         google()
-        mavenCentral()
+        // repo1 is the canonical Central host; repo.maven.apache.org rate-limits CI runners (429).
+        maven("https://repo1.maven.org/maven2")
         gradlePluginPortal()
     }
 }
@@ -10,7 +11,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        mavenCentral()
+        maven("https://repo1.maven.org/maven2")
     }
 }
 
