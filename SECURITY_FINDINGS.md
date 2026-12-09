@@ -1,0 +1,27 @@
+# SECURITY_FINDINGS
+
+**Project:** Karin · **Stage:** 3 (M1) · **Date:** 2026-12-09
+**Scope of this review:** static review of the code written in M1 plus the manifest/build posture.
+**No dynamic testing was possible** (no build, no device). Findings are therefore *design-time*.
+
+Severity: **HIGH / MEDIUM / LOW / INFO**. Status: **OPEN / MITIGATED-IN-DESIGN / ACCEPTED / FIXED**.
+
+| ID | Sev | Finding | Status | Notes |
+|---|---|---|---|---|
+| SF-01 | INFO | No `INTERNET` permission is declared in the shipping manifest at M1. | **MITIGATED-IN-DESIGN** | The app physically cannot exfiltrate data. This is temporary by design: it is removed in M5 with TDLib, and `scripts/check-invariants.sh` fails the build if the permission appears without the network guard. |
+| SF-02 | MEDIUM | `KeystoreKeyProvider` initialises the key hierarchy **without user authentication** unless `requireBiometric` is passed, and M1's unlock button passes `false`. | **OPEN** | A stolen unlocked device yields the DEK. Fix before M3: require biometric/device credential for unlock, with `setUserAuthenticationRequired(true)` and a `setInvalidatedByBiometricEnrollment` policy. |
+| SF-03 | MEDIUM | Passphrase mode is refused by `require(...)`, which throws `IllegalArgumentException` — a caller could misread that as a transient failure. | **OPEN** (KI-11) | Should be a typed `KarinError.Permanent`/`UnsupportedOperation`. |
+| SF-04 | LOW | `BlobCipher`'s streaming methods throw `UnsupportedOperationException`; callers that ignore it would lose data rather than leak it. | **ACCEPTED** for M1 | Correct failure direction (fail closed). Must be implemented before audio (KI-12). |
+| SF-05 | INFO | Tool arguments are stored as **digests only** in the audit trail; the audit sink is in-memory and unbounded in M1. | **MITIGATED-IN-DESIGN** | In-memory sink is test-only; the Room-backed sink must cap rows and never store message bodies. |
+| SF-06 | INFO | Prompt content is fenced as `<data id=… src=… trust=…>` and model output is constrained by a GBNF grammar generated from the *compiled-in* tool list. | **MITIGATED-IN-DESIGN** | Injection defence is layered: grammar (can't emit an unknown tool) → `ArgValidator` (no extra args) → `CapabilityGate` (deny by default) → confirmation → audit. Tests exist, unexecuted. |
+| SF-07 | MEDIUM | `AgentGraph`'s `ConfirmationProvider` default is `AutoDeny`, but M1 ships no UI to approve anything, so every confirmation-requiring tool is effectively unusable. | **OPEN (product)** | Intentional safe default; approval UI arrives with M7. Do not flip the default to auto-approve "to make the demo work". |
+| SF-08 | INFO | Backup and device-transfer are excluded for DB, files, `tdlib` and all shared prefs (`data_extraction_rules.xml` + `allowBackup=false`). | **MITIGATED-IN-DESIGN** | Verified statically by TR-10 (executed). Runtime verification of `adb backup`-style extraction is impossible on API 31+ without device testing. |
+| SF-09 | LOW | `minSdk 31` + arm64-only + no WebView reduces attack surface, but the app will still be debuggable in `debug` builds — a debug APK must never be installed alongside real data. | **ACCEPTED** | Use `applicationIdSuffix .dev` (already set) and document that release builds are debug-disabled. |
+| SF-10 | INFO | No telemetry, crash reporter or analytics SDK is present; `check-invariants.sh` fails if one is added. | **MITIGATED-IN-DESIGN** | Deliberate: on-device diagnostics only. |
+| SF-11 | HIGH (risk, not defect) | **EMUI may kill the app mid-write.** Encrypted-DB integrity under abrupt kill is untested. | **OPEN** | M3/M8 must test process-kill during a transaction and during blob write; SQLCipher is crash-safe by WAL, but that is a claim until tested on EMUI. |
+
+## Not yet reviewed (deferred, and therefore not claimed safe)
+
+TDLib auth flow and session-key storage (M5), audio capture consent and retention (M6), model
+download signature chain at runtime (M2), export file handling (M8), release signing and
+`debuggable=false` verification (M8). These are **unreviewed**, not **clean**.

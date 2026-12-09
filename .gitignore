@@ -1,0 +1,22 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+# never commit models, keys, or exports
+models/
+*.gguf
+*.litertlm
+*.karin
+*.jks
+*.keystore
+native/build/
+# native sources are fetched at pinned commits, never committed (D-045)
+native/llama/
+native/hnswlib/
+native/sherpa-onnx/
+native/*.commit

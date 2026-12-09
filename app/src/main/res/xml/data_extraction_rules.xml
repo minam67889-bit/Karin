@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Threat model T-09: nothing personal may leave the device through backup or D2D transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="karin" />
+        <exclude domain="file" path="tdlib" />
+        <exclude domain="database" path="karin.db" />
+        <exclude domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="karin" />
+        <exclude domain="file" path="tdlib" />
+        <exclude domain="database" path="karin.db" />
+        <exclude domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

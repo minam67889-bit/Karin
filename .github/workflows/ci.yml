@@ -1,0 +1,80 @@
+name: CI
+
+# Honest note: the agent workspace that produced this repository has no JDK, Gradle, Android SDK,
+# NDK or Maven access, so the Android jobs below have NEVER run. They are written against the
+# documented toolchain so that a real CI runner can execute them unchanged. See TEST_RESULTS.md
+# TR-00/TR-01 and KNOWN_ISSUES KI-01.
+
+on:
+  push:
+    branches: [ main, 'arena/**' ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  invariants:
+    name: Architectural invariants (no toolchain needed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Invariant checks
+        run: ./scripts/check-invariants.sh
+
+  build:
+    name: Build + unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK + CMake
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Fetch pinned native sources
+        run: ./scripts/fetch-native.sh
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: JVM unit tests
+        run: gradle test --no-daemon --stacktrace
+      - name: Assemble debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify APK contents (single ABI, no debug symbols)
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/.*\.so' || true
+          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/(x86|x86_64|armeabi-v7a)/'; then
+            echo "::error::non-arm64 libraries packaged"; exit 1
+          fi
+      - name: Lint
+        run: gradle :app:lintRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+          retention-days: 14
+
+  dependency-audit:
+    name: Dependency + licence inventory drift
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every declared dependency must appear in DEPENDENCIES.md
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, sys
+          toml = pathlib.Path('gradle/libs.versions.toml').read_text()
+          mods = re.findall(r'module\s*=\s*"([^"]+)"', toml)
+          doc = pathlib.Path('docs/DEPENDENCIES.md').read_text()
+          missing = [m for m in mods if m not in doc]
+          if missing:
+              print('coordinates not in inventory:', missing); sys.exit(1)
+          print(f'{len(mods)} coordinates documented')
+          PY

@@ -1,73 +1,82 @@
 # PROJECT_STATUS
 
 **Project:** Karin — fully independent, local-first Android Personal AI
-**Stage:** 2 — Technical Knowledge Base & Architecture Design (**complete**)
-**Date:** 2026-12-09
-**Branch:** `arena/6c01bef3-karin`
-**Implementation status:** **not started, by design** — the Stage 2 gate forbids implementation.
+**Target device:** Huawei Pura 70, EMUI 14.2 → AOSP **Android 12 / API 31**, arm64-v8a
+**Stage:** 3 — Implementation · **Current milestone:** **M1 — Android foundation (IN_PROGRESS)**
+**Date:** 2026-12-09 · **Branch:** `arena/6c01bef3-karin`
 
 ---
 
-## 1. Where we are
+## 1. One-line state
 
-| Stage | Deliverable | Status |
-|---|---|---|
-| 1 — Research & landscape | `research/*` (5 documents + raw API snapshot) | ✅ Complete |
-| 2 — Architecture & plan | `docs/*` (13 documents + 17 ADRs) + `PROJECT_STATUS.md`, `DECISIONS.md`, `KNOWN_LIMITATIONS.md` | ✅ Complete |
-| 3 — Prototype spikes | 8 spike reports with measured numbers | ⛔ Not started (gated on decisions D-020…D-024) |
-| 4 — Implementation | Phased build per `docs/IMPLEMENTATION_ROADMAP.md` | ⛔ Not started |
+The project skeleton, module boundaries and the pure-Kotlin cores of memory/agent/retrieval exist
+as source, **but nothing has been compiled, no test has been executed by a runner, and there is no
+APK** — this environment has no JDK/Gradle/Android SDK/NDK and no Maven access (TR-00, KI-01).
+M1 is therefore **IN_PROGRESS**, not complete.
 
-## 2. Decisions taken in Stage 2
+## 2. Milestones
 
-17 architecture decisions recorded as ADRs (`docs/ARCHITECTURE_DECISIONS/`), indexed in `DECISIONS.md`. The fixed product decisions from the brief (Kotlin, Compose, llama.cpp, 3–4B GGUF, sherpa-onnx, TDLib, Room+SQLCipher, Keystore, WorkManager, local-only) are all **carried forward as constraints** and each has a verification note — none were contradicted by Stage 1 evidence, but three needed adjustment:
-
-1. **"Android 12 and newer"** — the named device (Huawei Pura 70) runs HarmonyOS 4.2/EMUI 14.2 whose AOSP base is **Android 12 (API 31)** `[V]`. Therefore `minSdk = 31` and `compileSdk = 35+` with **no API-33/34-only dependencies in the hot path**. Every API-level claim in these docs is evaluated twice: "does it work on API 31?" and "does it still work on API 35/36?".
-2. **"Speech: sherpa-onnx or better"** — kept sherpa-onnx; the verified Android demo set (ASR/VAD/diarization/speaker-ID/wake-word/alignment) has no equal. `whisper.cpp` retained as the swappable fallback behind `AsrEngine`.
-3. **"Room with SQLCipher"** — kept, with a correction: AndroidX now ships **`room3`** (the old `room` module is gone from `androidx/androidx`) `[V]`. SQLCipher integration relies on `net.zetetic.database.sqlcipher.SupportOpenHelperFactory` `[V]`; **Room 3 + SQLCipher compatibility is an explicit spike (S-02)**, not an assumption.
-
-## 3. Verification ledger — what Stage 2 actually checked
-
-| Claim | How it was checked | Result |
-|---|---|---|
-| Pura 70 AOSP base | Wikipedia HarmonyOS version history (HarmonyOS 4.2 → "Android 12/EMUI 14.2") + two independent GitHub issue reports from HarmonyOS 4.2/4.3 devices reporting API 31 | **API 31** `[V]` |
-| HarmonyOS NEXT risk | Wikipedia HarmonyOS 5 + vendor/user reports | **APK support removed**; only container routes `[V]` |
-| Room module renamed | `androidx/androidx` tree listing shows `room3`, `sqlite`, `sqlite-bundled`, `work`, `security` | `[V]` |
-| SQLCipher Room integration point | `sqlcipher-android` git tree: `.../sqlcipher/SupportOpenHelperFactory.java` | `[V]` |
-| USearch Java SDK on Android | `java/README.md`: "binds … through the FFM API … Java 25 or newer is required" | **unusable on ART** `[V]` → ADR-0007 revised |
-| hnswlib Android viability | repo is header-only C++ + python bindings, no JNI | custom JNI required `[V]` |
-| llama.cpp Android ABI/minSdk | `examples/llama.android` CMake + Gradle | arm64-v8a/x86_64 only, minSdk 33 in demo `[V]` |
-| sherpa-onnx AAR + demos | `android/README.md`, `android/SherpaOnnxAar/README.md` | 17 demos, AAR recipe `[V]` |
-| TDLib licence + Android build | `LICENSE_1_0.txt` (BSL-1.0), `example/android/README.md` | BSL-1.0, self-build `[V]` |
-| Model-weight licences | Hugging Face **unreachable** from the sandbox | **still unknown** — blocks release, not design `[X]` |
-
-## 4. Open decisions that block Stage 3
-
-| ID | Decision | Blocks | Owner |
+| Milestone | Scope | Status | Gate |
 |---|---|---|---|
-| D-020 | Confirm `minSdk = 31` / `targetSdk` policy and the HarmonyOS-NEXT stance | build config | product |
-| D-021 | Raw-audio retention default (recommend: delete after processing) | schema, storage, legal | product + legal |
-| D-022 | Telegram scope (own chats only vs full backfill vs channels) + ToS review | sync architecture | product + legal |
-| D-023 | Key-loss policy (accept total loss vs recovery kit export) | key hierarchy | product |
-| D-024 | Speaker ID promise level (anonymous diarization vs enrolled identity) | memory model, legal | product |
+| **M1** | Android foundation: Gradle project, 15 module boundaries, Compose shell, arm64 native seam, CI, reproducibility scripts | **IN_PROGRESS** | Needs a first successful `gradle test` + `:app:assembleDebug` on a real toolchain (KI-01/KI-06) |
+| **M2** | llama.cpp runtime: GGUF load, streaming, grammar, model management, RAM/thermal/battery measurement | NOT_STARTED | Blocked by S-01 (native token loop, KI-04) |
+| **M3** | Encrypted storage: SQLCipher + Room 3, Keystore, encrypted blobs, migrations, crash recovery | NOT_STARTED | Blocked by S-02 (KI-02) |
+| **M4** | Memory engine: conversations, extraction, people/events, provenance, hybrid search, timeline | NOT_STARTED | — |
+| **M5** | Telegram: TDLib, auth, history sync, edits/deletes, media metadata, large histories | NOT_STARTED | — |
+| **M6** | Audio: consent capture, visible controls + notification, ASR/VAD/diarization, fa+en | NOT_STARTED | Blocked by sherpa-onnx AAR build |
+| **M7** | Agent: tools, retrieval, planning, permissions, injection defence, audit history | NOT_STARTED | — |
+| **M8** | Integration: offline op, large datasets, kill recovery, low storage, privacy isolation, signed release APK | NOT_STARTED | — |
 
-All five are decision-shaped, not research-shaped: Stage 1 supplied the trade-offs, someone with authority must pick.
+Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; a milestone is only
+**COMPLETED** when its tests have run — on the device where hardware matters.
 
-## 5. Next action
+## 3. What exists in the tree today
 
-1. Resolve D-020…D-024 (≈1 day of stakeholder time).
-2. Run **S-01 (build feasibility)** first — it is the cheapest way to discover that four native toolchains cannot coexist.
-3. Then S-02 (Room3+SQLCipher), S-03 (runtime bake-off), S-04 (TDLib encryption semantics) in parallel.
-4. Re-issue `docs/DEPENDENCIES.md` and the affected ADRs with measured numbers before Phase 1 code starts.
+| Area | Location | State |
+|---|---|---|
+| Module graph (15 modules) | `settings.gradle.kts`, `*/build.gradle.kts` | written, never resolved |
+| Version catalog (28 coordinates) | `gradle/libs.versions.toml` | versions marked `# VERIFY` where Maven was unreachable |
+| Pure Kotlin cores | `core-common`, `core-domain`, `memory`, `agent`, `core-data-search`, `core-data-vector`, `core-pipeline`, `sync-telegram` | ~3.5 kLOC + 96 unexecuted tests |
+| LLM engine + JNI seam | `engine-llm` (+ `src/main/cpp`) | load path only; generation loop is `TODO(S-01)` |
+| Crypto / storage | `core-crypto`, `core-data` | Keystore + Room 3 entities; never compiled together (S-02) |
+| App shell | `app` (`AndroidManifest.xml`, Compose lock + status screens) | no INTERNET permission, backup excluded, no WebView |
+| Verification scripts | `scripts/*.sh`, `scripts/*.py` | **executed**: invariants PASS, docs PASS, dependency inventory 28/28 |
+| CI | `.github/workflows/ci.yml` | written; the Android jobs have never run |
 
-## 6. Repository map
+## 4. Verification ledger (this stage)
 
-```
-research/           Stage 1 evidence (landscape, comparison, evaluation, security, questions)
-docs/               Stage 2 architecture set (see docs/README.md)
-docs/ARCHITECTURE_DECISIONS/   17 ADRs
-PROJECT_STATUS.md   this file
-DECISIONS.md        decision log index (D-001…D-039)
-KNOWN_LIMITATIONS.md what this product will NOT do, and why
-```
+| Claim | How checked | Result |
+|---|---|---|
+| Every declared module has a directory and build script | `scripts/check-invariants.sh` (executed) | **PASS** |
+| No module raises `minSdk` above 31; app is 31 | same | **PASS** |
+| No INTERNET permission, no cleartext, no WebView, no telemetry SDK | same | **PASS** |
+| Backup/D2D exclusions present, `allowBackup=false` | same | **PASS** |
+| No logging calls in library modules; no hardcoded credentials | same | **PASS** |
+| All required PM files exist, all relative doc links resolve, milestone statuses valid | `scripts/check-docs.py` (executed) | **PASS** |
+| Every catalog coordinate appears in `docs/DEPENDENCIES.md` | `scripts/gen-dep-inventory.py` (executed) | **28/28** |
+| Any Kotlin file compiles | — | **NOT EXECUTED** |
+| Any test passes | — | **NOT EXECUTED** |
+| APK builds / installs on Pura 70 | — | **NOT EXECUTED** |
 
-No application source, no Gradle build, no model files exist in the repository. That is intentional at this gate.
+## 5. Open blockers (see `KNOWN_ISSUES.md`)
+
+1. **KI-01** — no toolchain here: build/tests/APK impossible.
+2. **KI-04 / S-01** — native generation loop unimplemented; streaming is not functional.
+3. **KI-02 / S-02** — Room 3 + SQLCipher compatibility unverified.
+4. **KI-03 / S-05** — no embedder runtime; semantic search is a stub.
+5. **KI-06** — no Gradle wrapper jar, so a clean clone cannot build.
+6. **KI-10** — model-weight licences unverified; no default model may ship.
+
+## 6. Next actions (strict order)
+
+1. On a toolchain machine: `scripts/verify-toolchain.sh` → generate wrapper → `gradle test`.
+2. Fix first-compile errors (KI-05) without deleting tests; then `:app:assembleDebug`.
+3. Run `scripts/fetch-native.sh`; complete S-01; measure load/RAM/tok-s on the device.
+4. S-02 storage spike; only then mark M1 COMPLETED and start M2/M3.
+5. Update this file, `IMPLEMENTATION_LOG.md`, `TEST_RESULTS.md` after **every** milestone step.
+
+## 7. Non-negotiables carried from Stage 2
+
+Local-only (no cloud APIs, no external DBs, no telemetry) · encrypted at rest · retrieval with
+provenance and confidence gates · agent tools deny-by-default with explicit permission · honest
+reporting: no feature is "complete" without a test that ran.

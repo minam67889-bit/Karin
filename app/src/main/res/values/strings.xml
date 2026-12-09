@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Karin</string>
+    <string name="lock_title">Karin is locked</string>
+    <string name="lock_body">Your data is encrypted. Unlock to read your memory.</string>
+    <string name="lock_action">Unlock</string>
+    <string name="home_title">Karin</string>
+    <string name="home_empty">Nothing stored yet. Telegram sync and recording arrive in later milestones.</string>
+    <string name="home_build">Foundation build · no model installed</string>
+    <string name="status_title">System status</string>
+</resources>

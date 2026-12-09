@@ -101,3 +101,46 @@ Legend — **Status:** `FIXED` (given by the product brief, not up for debate) �
 4. If the change breaks a product promise, update `PRODUCT_SPEC.md` and `KNOWN_LIMITATIONS.md` in the same change.
 
 **A decision without evidence stays `GATED`.** The most expensive failure mode in this project is a confident decision made from a README.
+
+---
+
+## Stage 3 implementation decisions (D-043 … D-049)
+
+### D-043 — Kotlin 2.x with `explicitApi()` in library modules
+Every public declaration in a library module states its type and visibility or the build warns.
+Cost: more verbose sources. Benefit: the public surface of each module *is* its documented
+boundary, which is the property `docs/MODULE_BOUNDARIES.md` relies on. App module is exempt.
+
+### D-044 — Manual dependency graph instead of Hilt
+`AppGraph` constructs every substitutable component in one file. Rejected Hilt: annotation
+processing adds build time and a second source of truth for wiring, and this app has ~15
+components with a strict single-process lifetime (ADR-0003). Revisit if the graph exceeds ~40
+bindings or needs scoped subgraphs.
+
+### D-045 — `native/` is fetched, never committed
+`scripts/fetch-native.sh` clones llama.cpp and hnswlib at pinned commits and writes
+`native/*.commit`; `scripts/check-invariants.sh` verifies the checkout matches the pin. A
+committed 300 MB C++ tree would make every clone slow and every diff unreadable, and would hide
+which commit is actually linked.
+
+### D-046 — Exact vector index first, ANN second
+`BruteForceVectorIndex` is the first `VectorIndex` implementation: it makes retrieval testable
+before hnswlib exists, and it is the correctness oracle the ANN index must match on fixtures.
+It is not the shipping index (linear scan does not meet the p95 ≤ 200 ms gate at scale) — that is
+why ADR-0007 (hnswlib + own JNI) stands unchanged.
+
+### D-047 — `JobJournal` in memory first, Room next
+Recovery semantics (idempotent enqueue, lease, retry, `reconcileInterrupted`) are pure logic and
+were implemented and specified before the storage exists. The Room-backed store must satisfy the
+same interface; the in-memory one stays for tests.
+
+### D-048 — No `INTERNET` permission until the network module exists
+The M1 manifest declares no network permission at all, so the "no cloud" claim is verifiable by
+`aapt dump permissions` rather than by reading code. The permission is added together with
+`:sync-telegram` and its `NetworkPolicy`, and `scripts/check-invariants.sh` fails the build if it
+appears earlier.
+
+### D-049 — Hash embedder is never used for quality claims
+`HashEmbedder` exists to wire and test the pipeline. Any retrieval quality metric produced with it
+is meaningless, so the quality gate (precision ≥ 0.90, citation validity ≥ 0.95, recall@10 ≥ 0.80)
+is explicitly **not** evaluated against it — those numbers require the ONNX embedder (S-05).
