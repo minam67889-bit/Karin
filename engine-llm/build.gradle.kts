@@ -13,6 +13,8 @@ val buildNative = (providers.gradleProperty("karin.native").orNull ?: "false").t
 android {
     namespace = "app.karin.engine.llm"
     compileSdk = 35
+    // Pinned so the build does not depend on whichever NDK the machine happens to have.
+    ndkVersion = "27.0.12077973"
     defaultConfig {
         minSdk = 31
         if (buildNative) {
