@@ -6,7 +6,7 @@ package app.karin.common
  */
 public sealed class KarinError(
     public val code: String,
-    message: String,
+    public val message: String,
     public val cause: Throwable? = null,
 ) {
     /** Retry later, no user action required. */

@@ -69,12 +69,16 @@ jobs:
       - name: JVM unit tests
         id: test
         continue-on-error: true
-        run: gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
+        run: |
+          set -o pipefail
+          gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
       - name: Assemble debug APK
         id: apk
         continue-on-error: true
-        run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
 
       - name: Report diagnostics to issue #1
         if: always()
