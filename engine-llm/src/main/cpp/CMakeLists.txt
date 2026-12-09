@@ -7,7 +7,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # llama.cpp is fetched by scripts/fetch-native.sh into native/llama (pinned commit).
 # When it is absent we still build a stub so the APK links and the UI can report a clear
 # error instead of crashing at class-load time (see KNOWN_ISSUES KI-01).
-set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/llama")
+# engine-llm/src/main/cpp → four levels up is the repository root.
+set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/llama")
+get_filename_component(LLAMA_DIR "${LLAMA_DIR}" ABSOLUTE)
 
 if(EXISTS "${LLAMA_DIR}/CMakeLists.txt")
     message(STATUS "karin_llm: building against llama.cpp at ${LLAMA_DIR}")
@@ -19,7 +21,7 @@ if(EXISTS "${LLAMA_DIR}/CMakeLists.txt")
     add_subdirectory("${LLAMA_DIR}" build-llama)
     set(KARIN_LLAMA_REAL ON)
 else()
-    message(WARNING "karin_llm: llama.cpp not found — building stub. Run scripts/fetch-native.sh")
+    message(WARNING "karin_llm: llama.cpp not found at ${LLAMA_DIR} — building stub. Run scripts/fetch-native.sh")
     set(KARIN_LLAMA_REAL OFF)
 endif()
 
