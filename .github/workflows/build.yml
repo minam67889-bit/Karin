@@ -220,6 +220,7 @@ jobs:
         if: always()
         run: |
           find engine-llm/build -name '*.so' -printf '%p %s bytes\n' || true
+          grep -E "karin_llm: (building|llama.cpp not found)" native.log || true
 
       - name: Post native diagnostics to issue #1
         if: always()
@@ -242,6 +243,15 @@ jobs:
           print("\n".join(lines[-25:]))
           print("```")
           PY
+          {
+            echo "**Native job result**"
+            echo
+            echo '```'
+            grep -E "karin_llm: (building|llama.cpp not found)|BUILD (SUCCESSFUL|FAILED)" native.log || true
+            find engine-llm/build -name '*.so' -printf '%p  %s bytes\n' 2>/dev/null || true
+            echo '```'
+          } > native-result.md
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-result.md)" > /dev/null || true
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-diag.md)" > /dev/null
 
   release:
