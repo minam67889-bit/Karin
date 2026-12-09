@@ -188,7 +188,10 @@ jobs:
           retention-days: 90
 
   native:
-    name: Native stub (optional)
+    name: Native build (optional)
+    # Runs after the main build so the Gradle dependency cache is warm: Maven Central rate-limits
+    # this runner IP range (HTTP 429) and two concurrent resolutions make it worse.
+    needs: build
     # workflow_dispatch is not available to this repository's automation token, so the
     # native build is also triggered by putting [native] in the commit message.
     if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
