@@ -20,7 +20,12 @@ class AgentSecurityTest {
     })
 
     private var executed = 0
-    private val echoTool = Tool { _ -> executed++; ToolResult.Ok("ok") }
+    private val echoTool: Tool = object : Tool {
+        override suspend fun execute(args: ValidatedArgs): ToolResult {
+            executed++
+            return ToolResult.Ok("ok")
+        }
+    }
 
     private fun executor(
         enabled: Boolean = true,

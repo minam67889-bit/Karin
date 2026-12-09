@@ -47,13 +47,18 @@ public interface JobStore {
 public class InMemoryJobStore : JobStore {
     private val jobs = LinkedHashMap<String, Job>()
 
+    /** key = stage|target|version → id, so a re-enqueue returns the existing job. */
+    private val byKey = HashMap<String, String>()
+
     override suspend fun enqueue(job: Job): String {
-        val existing = jobs[job.key]
+        val existingId = byKey[job.key]
+        val existing = existingId?.let { jobs[it] }
         if (existing != null && existing.state != JobState.FAILED && existing.state != JobState.CANCELLED) {
             return existing.id   // idempotent enqueue
         }
         val id = job.id.ifBlank { Ulid.at(job.createdAtMs) }
         jobs[id] = job.copy(id = id)
+        byKey[job.key] = id
         return id
     }
 

@@ -50,6 +50,11 @@ public class Consolidator(
         val equivalent = sameSlot.filter { equivalent(candidate.claim, it.claim) }
         if (equivalent.isNotEmpty()) {
             val best = equivalent.maxBy { it.confidence }
+            // Same wording, different time: the two sources disagree about *when*, which is a
+            // contradiction the user must see, not a duplicate to merge (MEMORY_ENGINE §4.3).
+            if (likelyContradiction(candidate, best)) {
+                return Decision.Conflict(best.id, "same claim with different dates")
+            }
             return when {
                 best.trustClass == TrustClass.USER_ASSERTED -> Decision.Duplicate(best.id)
                 candidate.confidence > best.confidence + 0.10 -> Decision.Supersede(best.id)
