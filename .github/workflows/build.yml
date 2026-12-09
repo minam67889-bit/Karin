@@ -181,7 +181,9 @@ jobs:
 
   native:
     name: Native stub (optional)
-    if: github.event_name == 'workflow_dispatch' && inputs.with_native
+    # workflow_dispatch is not available to this repository's automation token, so the
+    # native build is also triggered by putting [native] in the commit message.
+    if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
