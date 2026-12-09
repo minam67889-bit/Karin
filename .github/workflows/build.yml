@@ -196,7 +196,10 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-      - name: Build engine-llm with native stub
+      - name: Fetch pinned llama.cpp + hnswlib
+        run: ./scripts/fetch-native.sh
+
+      - name: Build engine-llm against real llama.cpp
         run: |
           set -o pipefail
           gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee native.log

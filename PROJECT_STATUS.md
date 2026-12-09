@@ -9,18 +9,19 @@
 
 ## 1. One-line state
 
-The project skeleton, module boundaries and the pure-Kotlin cores of memory/agent/retrieval exist
-as source, **but nothing has been compiled, no test has been executed by a runner, and there is no
-APK** — this environment has no JDK/Gradle/Android SDK/NDK and no Maven access (TR-00, KI-01).
-M1 is therefore **IN_PROGRESS**, not complete.
+**The project compiles, 91 unit-test executions pass on CI, and a debug APK is published** on the
+`apk-latest` release (25.1 MB, arm64, minSdk 31, Compose shell). M1 stays **IN_PROGRESS** because
+nothing has been installed on the Pura 70, the native engine is not built, and storage, Telegram and
+audio do not exist yet. This workspace has no JDK/SDK/NDK, so builds run on GitHub Actions and the
+agent iterates through CI diagnostics.
 
 ## 2. Milestones
 
 | Milestone | Scope | Status | Gate |
 |---|---|---|---|
-| **M1** | Android foundation: Gradle project, 15 module boundaries, Compose shell, arm64 native seam, CI, reproducibility scripts | **IN_PROGRESS** | Needs a first successful `gradle test` + `:app:assembleDebug` on a real toolchain (KI-01/KI-06) |
+| **M1** | Android foundation: Gradle project, 15 module boundaries, Compose shell, arm64 native seam, CI, reproducibility scripts | **IN_PROGRESS** | Build + unit tests + debug APK **green on CI**; still missing: native library (KI-04), device install (TR-20), storage (KI-02) |
 | **M2** | llama.cpp runtime: GGUF load, streaming, grammar, model management, RAM/thermal/battery measurement | NOT_STARTED | Blocked by S-01 (native token loop, KI-04) |
-| **M3** | Encrypted storage: SQLCipher + Room 3, Keystore, encrypted blobs, migrations, crash recovery | NOT_STARTED | Blocked by S-02 (KI-02) |
+| **M3** | Encrypted storage: SQLCipher + Room, Keystore, encrypted blobs, migrations, crash recovery | NOT_STARTED | Blocked by S-02 (KI-02) |
 | **M4** | Memory engine: conversations, extraction, people/events, provenance, hybrid search, timeline | NOT_STARTED | — |
 | **M5** | Telegram: TDLib, auth, history sync, edits/deletes, media metadata, large histories | NOT_STARTED | — |
 | **M6** | Audio: consent capture, visible controls + notification, ASR/VAD/diarization, fa+en | NOT_STARTED | Blocked by sherpa-onnx AAR build |
@@ -40,8 +41,8 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | LLM engine + JNI seam | `engine-llm` (+ `src/main/cpp`) | load path only; generation loop is `TODO(S-01)` |
 | Crypto / storage | `core-crypto`, `core-data` | Keystore + Room 3 entities; never compiled together (S-02) |
 | App shell | `app` (`AndroidManifest.xml`, Compose lock + status screens) | no INTERNET permission, backup excluded, no WebView |
-| Verification scripts | `scripts/*.sh`, `scripts/*.py` | **executed**: invariants PASS, docs PASS, dependency inventory 28/28 |
-| CI | `.github/workflows/ci.yml` | written; the Android jobs have never run |
+| Verification scripts | `scripts/*.sh`, `scripts/*.py` | **executed**: invariants PASS, docs PASS, dependency inventory 16/16 |
+| CI | `.github/workflows/build.yml` | **green**: JVM tests, debug APK, rolling release `apk-latest` |
 
 ## 4. Verification ledger (this stage)
 
@@ -54,13 +55,16 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | No logging calls in library modules; no hardcoded credentials | same | **PASS** |
 | All required PM files exist, all relative doc links resolve, milestone statuses valid | `scripts/check-docs.py` (executed) | **PASS** |
 | Every catalog coordinate appears in `docs/DEPENDENCIES.md` | `scripts/gen-dep-inventory.py` (executed) | **28/28** |
-| Any Kotlin file compiles | — | **NOT EXECUTED** |
-| Any test passes | — | **NOT EXECUTED** |
-| APK builds / installs on Pura 70 | — | **NOT EXECUTED** |
+| Any Kotlin file compiles | GitHub Actions, JDK 17 + SDK 35 | **PASS** |
+| Unit tests pass | GitHub Actions | **91 executions, 0 failed** |
+| APK assembles | GitHub Actions | **PASS** (25.1 MB, arm64) |
+| APK installs and runs on Pura 70 | — | **NOT EXECUTED** |
+| Native engine builds and streams tokens | — | **NOT EXECUTED** (KI-04) |
 
 ## 5. Open blockers (see `KNOWN_ISSUES.md`)
 
-1. **KI-01** — no toolchain here: build/tests/APK impossible.
+1. **KI-01** — no local toolchain: the loop is *edit → push → CI → read diagnostics*, which works
+   but costs ~4 minutes per iteration.
 2. **KI-04 / S-01** — native generation loop unimplemented; streaming is not functional.
 3. **KI-02 / S-02** — Room 3 + SQLCipher compatibility unverified.
 4. **KI-03 / S-05** — no embedder runtime; semantic search is a stub.
@@ -69,10 +73,11 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 
 ## 6. Next actions (strict order)
 
-1. On a toolchain machine: `scripts/verify-toolchain.sh` → generate wrapper → `gradle test`.
-2. Fix first-compile errors (KI-05) without deleting tests; then `:app:assembleDebug`.
-3. Run `scripts/fetch-native.sh`; complete S-01; measure load/RAM/tok-s on the device.
-4. S-02 storage spike; only then mark M1 COMPLETED and start M2/M3.
+1. Run the opt-in native job (`workflow_dispatch` with `with_native: true`) to validate the JNI
+   seam, then S-01: real llama.cpp token loop and a measured load on the device.
+2. Install the released APK on the Pura 70; record launch, lock/unlock and crash behaviour (TR-20).
+3. S-02 storage spike (SQLCipher + Room + FTS5 on API 31) — the next thing that can block M3.
+4. Keep the `apk-latest` release updated on every push; never publish untested claims with it.
 5. Update this file, `IMPLEMENTATION_LOG.md`, `TEST_RESULTS.md` after **every** milestone step.
 
 ## 7. Non-negotiables carried from Stage 2

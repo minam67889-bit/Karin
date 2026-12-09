@@ -8,7 +8,7 @@ Severity: **HIGH / MEDIUM / LOW / INFO**. Status: **OPEN / MITIGATED-IN-DESIGN /
 
 | ID | Sev | Finding | Status | Notes |
 |---|---|---|---|---|
-| SF-01 | INFO | No `INTERNET` permission is declared in the shipping manifest at M1. | **MITIGATED-IN-DESIGN** | The app physically cannot exfiltrate data. This is temporary by design: it is removed in M5 with TDLib, and `scripts/check-invariants.sh` fails the build if the permission appears without the network guard. |
+| SF-01 | INFO | `INTERNET` is declared (for TDLib) while no network code exists. | **ACCEPTED (superseded by SF-12)** | The permission is broader than today's behaviour; the compensating control is that nothing in the APK opens a socket, and `NetworkPolicy` denies every purpose. |
 | SF-02 | MEDIUM | `KeystoreKeyProvider` initialises the key hierarchy **without user authentication** unless `requireBiometric` is passed, and M1's unlock button passes `false`. | **OPEN** | A stolen unlocked device yields the DEK. Fix before M3: require biometric/device credential for unlock, with `setUserAuthenticationRequired(true)` and a `setInvalidatedByBiometricEnrollment` policy. |
 | SF-03 | MEDIUM | Passphrase mode is refused by `require(...)`, which throws `IllegalArgumentException` — a caller could misread that as a transient failure. | **OPEN** (KI-11) | Should be a typed `KarinError.Permanent`/`UnsupportedOperation`. |
 | SF-04 | LOW | `BlobCipher`'s streaming methods throw `UnsupportedOperationException`; callers that ignore it would lose data rather than leak it. | **ACCEPTED** for M1 | Correct failure direction (fail closed). Must be implemented before audio (KI-12). |
@@ -25,3 +25,5 @@ Severity: **HIGH / MEDIUM / LOW / INFO**. Status: **OPEN / MITIGATED-IN-DESIGN /
 TDLib auth flow and session-key storage (M5), audio capture consent and retention (M6), model
 download signature chain at runtime (M2), export file handling (M8), release signing and
 `debuggable=false` verification (M8). These are **unreviewed**, not **clean**.
+| SF-12 | LOW | **`INTERNET` permission added in M1** (user-authorised, prepared for TDLib) although no networking code exists. | **ACCEPTED WITH CONTROL** | `app.karin.app.net.NetworkPolicy` is the single allow-list (currently `false` for every purpose, empty host set); `check-invariants.sh` fails if the permission exists without it; SF-01's "cannot exfiltrate" claim is retired in favour of "no code can". Re-check at M5 when TDLib is linked: TDLib must talk only to Telegram DCs, and the APK must still contain no other HTTP stack. |
+| SF-13 | INFO | Build provenance: the released APK is produced by GitHub Actions from a commit SHA, with the SHA-256 published in the release notes. | **MITIGATED-IN-DESIGN** | Anyone can hash the downloaded asset and compare; the APK is debug-signed, so this is integrity evidence, not authenticity. |

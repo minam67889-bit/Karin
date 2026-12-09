@@ -9,12 +9,10 @@ This is an append-only engineering log: what was built, in what order, what was 
 what was **not**. It exists because the honest answer to "is it done?" cannot be reconstructed
 from a diff.
 
-> **Environment caveat, stated once and assumed everywhere.** The workspace used for this stage
-> has **no JDK, no Gradle, no Android SDK, no NDK, no CMake and no access to Maven/Google/Gradle
-> repositories**. Therefore **no Kotlin file in this repository has ever been compiled, no test has
-> ever been executed by a test runner, and no APK exists.** Every code-level claim below is a
-> design claim plus inspection, not an executed result. See `TEST_RESULTS.md` TR-00 and
-> `KNOWN_ISSUES.md` KI-01.
+> **Environment caveat.** This workspace has **no JDK, Gradle, Android SDK/NDK or Maven access**, so
+> nothing is compiled here. From M1.10 onward the build runs on **GitHub Actions**; the entries
+> below marked "CI" were produced by a real runner, and `TEST_RESULTS.md` carries the numbers.
+> Anything not marked CI is still a design claim plus inspection.
 
 ---
 
@@ -181,3 +179,32 @@ coordinates. All three actually ran in this workspace.
    tok/s, RSS on the device.
 3. **S-02**: Room 3 + SQLCipher open/migrate/FTS5 test on API 31.
 4. M2 onwards per `docs/IMPLEMENTATION_ROADMAP.md`.
+
+## 2026-12-09 · M1.10 — First real build: CI as the compiler
+
+The workspace cannot compile Kotlin, so the build moved to GitHub Actions (ubuntu-24.04, JDK 17,
+Gradle 8.11.1, SDK 35). Because Actions log blobs (`blob.core.windows.net`) are unreachable from
+here, the workflow posts compile errors and failing tests as a comment on issue #1 — that comment
+*is* the compiler output this agent reads. Six iterations:
+
+| Iteration | Failure | Fix |
+|---|---|---|
+| 1 | `e: KarinError.kt:30 Unresolved reference 'message'` | `message` was a plain constructor parameter, not a property |
+| 2 | `ValidatedArgs` parse errors, `suspend` local `deny()`, cross-module smart cast, `CharArray.isNullOrEmpty`, `Tool { }` SAM | rewrote the accessors, made `deny()` suspend, local `val` for the nullable param, `passphrase == null || isEmpty()`, `object : Tool` |
+| 3 | missing `:core-data-vector` dependency in `engine-embed` | added |
+| 4 | `KarinError` not a `Throwable`, so `Result.failure(KarinError)` failed | `KarinError` now extends `Exception` |
+| 5 | 2 failing tests: job idempotency, same-claim-different-date | idempotency key index; conflict check moved before merge |
+| 6 | 2 failing agent tests: scope reason, circuit breaker | fixture used an unknown chat (now known-but-ungranted + a new unknown-id test); `NeedsGrant` now counts toward the breaker |
+
+**Result (CI, from the test XML):** `91 test executions, 0 failed, 0 skipped` across 9 modules
+(84 distinct tests — `engine-llm`'s 7 run for both debug and release variants). Debug APK assembles.
+
+Also in this step: the version catalogue was rebuilt from published repository metadata (D-050) and
+the dependency set cut down to what actually resolves (D-051: no Room/SQLCipher/Tink/WorkManager in
+M1); native compilation became opt-in (`-Pkarin.native=true`, stub CMake); `INTERNET` was added with
+`NetworkPolicy` as its guard (D-052, SF-12); one workflow replaced the untested `ci.yml`.
+
+**Release pipeline:** every push builds `app-debug.apk` and publishes it to the rolling
+`apk-latest` release with a SHA-256 in the notes (`karin-m1-<sha>-debug.apk`, 25.1 MB).
+
+**Not done in this step:** the native library (KI-04), any device install (TR-20), storage (KI-02).

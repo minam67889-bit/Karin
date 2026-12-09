@@ -1,77 +1,81 @@
 # TEST_RESULTS
 
-**Project:** Karin · **Stage:** 3 (M1 in progress) · **Date:** 2026-12-09
-**Runner:** this workspace (Debian, Python 3.11, Node 22, bash) — **no JDK, no Gradle, no Android
-SDK/NDK, no Maven access**.
+**Project:** Karin · **Stage:** 3 (M1) · **Date:** 2026-12-09
+**Where things run:** unit tests and the APK build run on **GitHub Actions** (ubuntu-24.04,
+JDK 17, Gradle 8.11.1, SDK 35). The agent's own workspace has no JDK/SDK, so it cannot run them
+locally — it triggers CI and reads the result.
+**Device:** still untested. No Pura 70 has run this APK.
 
-Legend — every row carries one of:
-
-- **EXECUTED** — actually run in this environment; output quoted.
-- **NOT_EXECUTED** — test code exists, never run.
-- **BLOCKED** — cannot run here for a stated reason.
-
-> **The headline result: the Android application has never been built.** There is no APK, no
-> instrumented test run, and no device measurement. Any statement in this repository that a feature
-> "works" is a design statement validated by inspection, not by execution. This document exists so
-> that distinction is impossible to lose.
+Legend: **EXECUTED** — a real runner, real output quoted. **NOT_EXECUTED** · **BLOCKED**.
 
 ---
 
-## 1. Environment gate
+## 1. Headline
 
-| ID | Check | Status | Evidence |
+| Result | Value | Evidence |
+|---|---|---|
+| Unit tests | **91 executions, 0 failed, 0 skipped** (84 distinct tests; `engine-llm`'s 7 run in both debug and release variants) | CI run on `77a72c0`, comment on issue #1 |
+| Debug APK | **built and published**, 25.1 MB | release `apk-latest`, asset `karin-m1-4010ddf-debug.apk` |
+| Native engine | **not built** — native compile is opt-in and has not been run yet | KI-04 |
+| Device verification | **none** | TR-20…TR-28 all BLOCKED |
+
+## 2. Suites, by module (all EXECUTED on CI)
+
+| Module | Tests | What it proves |
+|---|---|---|
+| `core-common` | 14 | ULID ordering/alphabet/round-trip, Persian yeh-kaf/digits/ZWNJ/diacritics normalisation, untrusted-text policy |
+| `core-domain` | 5 | invalid `MemoryItem` unrepresentable, INFERRED needs a model id, confidence bound, display-band escalation, content-hash stability |
+| `memory` | 17 | hallucinated quotes rejected, unknown sources rejected, relative dates rejected, confidence recomputed ≤0.95, user assertion beats inference, same-claim-different-date is a conflict, token budget and `<data>` fencing, `citedIds` |
+| `agent` | 14 | unknown tool, disabled destructive tool, scope violation, unknown-chat semantic refusal, missing grant, extra args, confirm deny/approve, injection-like text stays data, circuit breaker, per-turn limit, agent disabled, expired grant, args digested |
+| `core-data-search` | 8 | RRF prefers dual-arm hits, scale invariance, FTS operator injection neutered, LIKE escaping |
+| `core-data-vector` | 5 | nearest neighbour ordering, dimension mismatch is an error, model change invalidates |
+| `core-pipeline` | 7 | idempotent enqueue, priority claim, no double claim, retry honoured, interrupted-job reconciliation, terminal failure |
+| `sync-telegram` | 7 | recent-slice-first, backfill gating, FLOOD_WAIT, error breaker, capped backoff, empty account |
+| `engine-llm` | 7 (×2 variants) | grammar enumerates only known tools/args, unsigned/tampered manifest rejected, hardware tiers |
+
+## 3. Tests that caught real defects
+
+These failed on first execution and are why the suite exists:
+
+| Test | Failure | Fix |
+|---|---|---|
+| `JobJournalTest.enqueue is idempotent…` | two different ULIDs returned | the idempotency index was keyed by id instead of `stage|target|version` |
+| `ConsolidatorTest.different dates … are a conflict` | got `Merge` | the equivalence branch returned before the contradiction check |
+| `AgentSecurityTest.scope violation…` | got `SEMANTIC` | fixture asked for a chat the app had never seen; the test now uses a known-but-ungranted chat, and a new test covers unknown ids |
+| `AgentSecurityTest.repeated denials open the circuit…` | breaker never opened | the `NeedsGrant` path recorded an audit row but skipped the denial counter |
+
+## 4. Structural checks (this workspace, no toolchain)
+
+| ID | Check | Status | Result |
 |---|---|---|---|
-| TR-00 | Can this workspace build Karin? | **BLOCKED** | `./scripts/verify-toolchain.sh --report-only` → `RESULT: NOT READY — 7 component(s) missing` (java, kotlinc, gradle, wrapper jar, SDK, NDK, cmake) |
-| TR-01 | Is Maven/Google/Gradle reachable? | **BLOCKED** | `curl` to `repo1.maven.org`, `dl.google.com`, `maven.google.com`, `services.gradle.org` → HTTP 000 (proxy denies). Only the GitHub API is reachable. |
+| TR-10 | `scripts/check-invariants.sh` | **EXECUTED** | PASS — 15 modules wired, no `minSdk` drift, single `compileSdk`, no cleartext, no WebView, no telemetry SDK, backup/D2D excluded, no logging in libraries, no credentials, INTERNET guarded by `NetworkPolicy`, no `VERIFY` coordinates left |
+| TR-11 | `scripts/check-docs.py` | **EXECUTED** | PASS — required files present, all relative links resolve, milestone statuses valid |
+| TR-12 | dependency inventory drift | **EXECUTED** | 16 coordinates, all documented |
 
-## 2. Tests that really ran
+## 5. Where this environment stands
 
-| ID | Suite | Status | Result |
-|---|---|---|---|
-| TR-10 | Architectural invariants (`scripts/check-invariants.sh`) | **EXECUTED** | `RESULT: PASS (9/10 tested modules present)` — 15 modules wired, no `minSdk` drift, no INTERNET permission, no cleartext, no WebView, no telemetry SDK, `allowBackup=false` + D2D exclusions present, no logging in library modules, no hardcoded credentials, native pin state consistent |
-| TR-11 | Documentation integrity (`scripts/check-docs.py`) | **EXECUTED** | `RESULT: PASS — all required files present, all relative links resolve, milestones valid` (38 documents, 42 relative links) |
-| TR-12 | Dependency inventory drift (`scripts/gen-dep-inventory.py` + CI check) | **EXECUTED** | `inventory: 28 coordinates`; `28 coordinates documented`, 0 missing |
-| TR-13 | Settings ↔ module directory consistency | **EXECUTED** | part of TR-10: every `include(...)` has a directory and a `build.gradle.kts` |
+| ID | Check | Status |
+|---|---|---|
+| TR-00 | Local toolchain (JDK/Gradle/SDK/NDK/CMake/Maven) | **BLOCKED** — `verify-toolchain.sh` reports 7 missing components. Compilation happens on CI instead. |
+| TR-01 | Maven/Google repositories reachable locally | **BLOCKED** (000). Coordinate metadata *was* verified through the web tools (D-050). |
 
-These are the only executed tests. They verify **structure**, not behaviour.
+## 6. Device / hardware tests — all blocked
 
-## 3. Unit tests written, never executed
+| ID | Area | Status |
+|---|---|---|
+| TR-20 | Install + launch on Pura 70 (API 31, arm64) | **BLOCKED** — APK exists; no device attached |
+| TR-21 | GGUF load, time-to-first-token, tok/s, RSS | **BLOCKED** — native engine not built (KI-04) |
+| TR-22 | Thermal/battery during 10 min generation | **BLOCKED** |
+| TR-23 | SQLCipher open, FTS5, migration, process-kill recovery | **BLOCKED** — storage not implemented (KI-02) |
+| TR-24 | Retrieval quality (precision ≥0.90, citation validity ≥0.95, recall@10 ≥0.80) | **BLOCKED** — no semantic embedder (KI-03) |
+| TR-25 | Telegram auth/sync against a real account | **BLOCKED** — TDLib not built |
+| TR-26 | Audio capture, ASR (fa/en), VAD, diarization (DER ≤0.25) | **BLOCKED** — sherpa-onnx AAR not built |
+| TR-27 | Network isolation proof on device | **BLOCKED** — static posture only |
+| TR-28 | Release signing + install | **BLOCKED** — debug APK only; signing keys are an M8 deliverable |
 
-Counted by inspection of `src/test/**` (13 test files, 83 `@Test` functions). None has been
-compiled, let alone run — a Kotlin test that does not compile is not a test.
+## 7. Rules this document imposes
 
-| Module | Test file(s) | `@Test` count | Status | What it is meant to prove |
-|---|---|---|---|---|
-| `core-common` | `UlidTest`, `FarsiNormalizerTest`, `UntrustedTextTest` | 5 / 6 / 3 | **NOT_EXECUTED** | ULID ordering + alphabet; Persian yeh/kaf/digits/ZWNJ normalisation; control-character policy |
-| `core-domain` | `MemoryItemTest` | 5 | **NOT_EXECUTED** | invalid `MemoryItem` unrepresentable; INFERRED needs a model id; confidence bound; display-band escalation |
-| `memory` | `ExtractionValidatorTest`, `ConsolidatorTest`, `ContextAssemblerTest` | 7 / 6 / 4 | **NOT_EXECUTED** | hallucinated quotes rejected; relative dates rejected; user assertion never overwritten; conflicts surfaced; token budget and `<data>` fencing respected; `citedIds` returned |
-| `agent` | `AgentSecurityTest` | 13 | **NOT_EXECUTED** | unknown/disabled tool refused; scope violation; missing capability; extra args; confirm deny/approve; injection-like text stays data; circuit breaker; per-turn limit; expiry; args digested not stored |
-| `core-data-search` | `HybridSearchTest` | 8 | **NOT_EXECUTED** | RRF prefers items in both arms; FTS operator injection neutered; LIKE escaping |
-| `core-data-vector` | `BruteForceVectorIndexTest` | 5 | **NOT_EXECUTED** | nearest-neighbour ordering; dimension mismatch is an error; model change invalidates index |
-| `core-pipeline` | `JobJournalTest` | 7 | **NOT_EXECUTED** | idempotent enqueue; priority claim; no double claim; retry honoured; interrupted jobs reconciled |
-| `sync-telegram` | `SyncPlannerTest` | 7 | **NOT_EXECUTED** | recent-slice-first ordering; backfill gating; FLOOD_WAIT; error breaker; capped backoff |
-| `engine-llm` | `GrammarAndManifestTest` | 7 | **NOT_EXECUTED** | grammar enumerates only known tools/args; unsigned or tampered manifest rejected; hardware tiers |
-
-**Caveat:** these suites are assertions-by-inspection. Expect the first real `gradle test` to fail
-on compile errors (see `KNOWN_ISSUES.md` KI-05) before it can fail on assertions.
-
-## 4. Device / hardware tests (Pura 70, EMUI 14.2, API 31)
-
-| ID | Area | Status | Why |
-|---|---|---|---|
-| TR-20 | Install + launch (API 31, arm64) | **BLOCKED** | no APK, no device attached |
-| TR-21 | GGUF load, time-to-first-token, tok/s, RSS | **BLOCKED** | native library not built (S-01) |
-| TR-22 | Thermal / battery during 10 min generation | **BLOCKED** | needs device |
-| TR-23 | SQLCipher open, FTS5 availability, migration, process-kill recovery | **BLOCKED** | Room 3 + SQLCipher never compiled (S-02) |
-| TR-24 | Persian + English retrieval quality (precision ≥ 0.90, citation validity ≥ 0.95) | **BLOCKED** | needs an embedder and a corpus |
-| TR-25 | Telegram auth/sync against a real account | **BLOCKED** | TDLib not built, no account authorised |
-| TR-26 | Audio capture, ASR (fa/en), VAD, diarization (DER ≤ 0.25) | **BLOCKED** | sherpa-onnx AAR not built |
-| TR-27 | Network isolation proof (no egress except TDLib/downloader) | **BLOCKED** | needs a running app; static posture checked in TR-10 only |
-| TR-28 | Release APK signing + install | **BLOCKED** | no APK |
-
-## 5. What would change this document
-
-A machine with JDK 17, Android SDK 36, NDK 27, CMake and network access, plus the device. Then, in
-order: `scripts/verify-toolchain.sh` → `gradle test` → `gradle :app:assembleDebug` →
-`scripts/fetch-native.sh` + `gradle :engine-llm:assembleDebug` → S-01/S-02 spikes → device runs.
-Until then this file must not contain the word PASS for anything except TR-10…TR-13.
+1. A row may say PASS only if a runner produced output that says so.
+2. "The APK builds" is not "the feature works": every feature row above needs its own executed test
+   on the device before its milestone can be marked COMPLETED.
+3. When a test fails, it gets fixed or the claim it supported is withdrawn — never deleted.

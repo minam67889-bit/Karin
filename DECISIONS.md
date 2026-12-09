@@ -144,3 +144,26 @@ appears earlier.
 `HashEmbedder` exists to wire and test the pipeline. Any retrieval quality metric produced with it
 is meaningless, so the quality gate (precision ≥ 0.90, citation validity ≥ 0.95, recall@10 ≥ 0.80)
 is explicitly **not** evaluated against it — those numbers require the ONNX embedder (S-05).
+
+### D-050 — Coordinates verified against published metadata; `compileSdk 35`, AGP 8.7.3, Kotlin 2.1.20
+Stage 2 marked several versions "to be pinned at build time". They are now pinned **after checking
+the repositories** (`androidx.room`…, `androidx.room3`…, `compose-bom`, AGP, KSP metadata):
+Room 2.8.5 *and* room3 3.0.3 both exist (the Stage-2 note that old `room` was gone was wrong —
+`androidx.room:room-runtime` is still published), Compose BOM 2024.12.01 exists, the earlier
+catalogue's `2026.11.00` did not. Chosen: AGP 8.7.3 + Gradle 8.11.1 + Kotlin 2.1.20 + BOM
+2024.12.01 + `compileSdk/targetSdk 35`, because that combination is the most conservative one that
+builds a Compose app today. `compileSdk 36` is a later, separately verified bump.
+
+### D-051 — M1 ships without Room, SQLCipher, Tink, WorkManager
+Unresolvable or unproven coordinates in the build path make the app unbuildable, which violates the
+"keep it buildable at every step" rule. So: entities are plain DTOs, `KarinDatabase.open()` is an
+explicit `UnsupportedOperationException`, blob encryption uses JCE AES-256-GCM instead of Tink, and
+`ReliabilitySetup` uses framework APIs instead of WorkManager. **This is a deferral, not a
+redesign**: ADR-0006/0012 still stand, and S-02 must decide Room 2.8 vs room3 3.x with SQLCipher on
+API 31 before M3.
+
+### D-052 — `INTERNET` is declared now, gated by `NetworkPolicy`
+The user authorised granting access where it is needed (TDLib). The permission is in the manifest so
+the packaging is honest about what the finished app needs, while `NetworkPolicy.isAllowed()` returns
+false for every purpose and no network stack is linked. `scripts/check-invariants.sh` fails if the
+permission exists without that guard file. Recorded as SF-12.
