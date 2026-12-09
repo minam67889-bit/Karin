@@ -202,6 +202,8 @@ jobs:
         run: ./scripts/fetch-native.sh
 
       - name: Build engine-llm against real llama.cpp
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -o pipefail
           gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee native.log
@@ -209,6 +211,29 @@ jobs:
         if: always()
         run: |
           find engine-llm/build -name '*.so' -printf '%p %s bytes\n' || true
+
+      - name: Post native diagnostics to issue #1
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY' > native-diag.md
+          import os, re, pathlib
+          pat = re.compile(r'(error:|CMake Error|FAILURE:|^> Task .*FAILED|Caused by:|undefined reference|ld: )')
+          p = pathlib.Path("native.log")
+          lines = p.read_text(errors="replace").splitlines() if p.exists() else ["native.log missing"]
+          hits = [l for l in lines if pat.search(l)]
+          print(f"Native build diagnostics ({len(hits)} lines of {len(lines)})")
+          print(f"Run: {os.environ.get('RUN_URL','')}")
+          print("```")
+          print("\n".join(hits[:150]))
+          print("```")
+          print("```")
+          print("\n".join(lines[-25:]))
+          print("```")
+          PY
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-diag.md)" > /dev/null
 
   release:
     name: Publish APK to Releases
