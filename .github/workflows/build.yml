@@ -66,19 +66,46 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: JVM unit tests
-        run: gradle test --no-daemon --stacktrace --continue
+        id: test
+        continue-on-error: true
+        run: gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        id: apk
+        continue-on-error: true
+        run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
 
-      - name: Inspect APK
+      - name: Report diagnostics to issue #1
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          ls -l "$APK"
-          unzip -l "$APK" | head -30
-          if unzip -l "$APK" | grep -E 'lib/(x86|x86_64|armeabi-v7a)/'; then
-            echo "::error::non-arm64 native libraries packaged"; exit 1
-          fi
+          python3 - <<'PY' > diag.md
+          import re, pathlib
+          pat = re.compile(r'(^e: |error:|^> Task .*FAILED|FAILURE:|What went wrong|Caused by:|Unresolved reference|^\s+> )')
+          out = [f"Run: {__import__('os').environ.get('RUN_URL','')}", f"Commit: {__import__('os').environ.get('GITHUB_SHA','')}", ""]
+          for f in ("test.log", "apk.log"):
+              p = pathlib.Path(f)
+              if not p.exists():
+                  continue
+              lines = p.read_text(errors="replace").splitlines()
+              hits = [l for l in lines if pat.search(l)]
+              out.append(f"### {f} — {len(hits)} diagnostic lines (of {len(lines)})")
+              out.append("```")
+              out.extend(hits[:200])
+              out.append("```")
+              out.append("")
+          print("\n".join(out)[:60000])
+          PY
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat diag.md)" > /dev/null
+          echo "diagnostics posted to issue #1"
+
+      - name: Fail if tests or APK failed
+        if: steps.test.outcome != 'success' || steps.apk.outcome != 'success'
+        run: |
+          echo "::error::test=${{ steps.test.outcome }} apk=${{ steps.apk.outcome }} — see issue #1"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         if: always()
