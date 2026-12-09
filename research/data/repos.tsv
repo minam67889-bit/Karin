@@ -1,0 +1,66 @@
+# GitHub REST API snapshot, fetched 2026-12-09 (single pass, no retries)
+# columns: full_name  stars  forks  license_spdx  language  archived  last_push  open_issues  default_branch  description
+# source: https://api.github.com/repos/<owner>/<repo>  — see research/PROJECT_LANDSCAPE.md §10 for per-file citations
+# note: microsoft/onnxruntime stargazers_count=83 is an API/data anomaly in this environment, not a real measurement
+ggml-org/llama.cpp	138380	26907	MIT	C++	false	2026-12-09T17:13:22Z	2963	master	LLM inference in C/C++
+ggml-org/whisper.cpp	56056	6427	MIT	C++	false	2026-12-08T05:29:34Z	383	master	Port of OpenAI's Whisper model in C/C++
+k2-fsa/sherpa-onnx	16535	1991	Apache-2.0	C++	false	2026-12-09T15:27:58Z	682	master	Speech-to-text, text-to-speech, speaker diarization, speech enhancement, source separation
+tdlib/td	9373	2263	BSL-1.0	C++	false	2026-12-08T14:58:05Z	92	master	Cross-platform library for building Telegram clients
+google-ai-edge/mediapipe	38084	6270	Apache-2.0	C++	false	2026-12-09T17:09:48Z	227	master	Cross-platform, customizable ML solutions for live and streaming media.
+google-ai-edge/LiteRT-LM	7037	820	Apache-2.0	C++	false	2026-12-09T16:10:45Z	820	main	LiteRT-LM is Google's production-ready, high-performance, open-source inference framework 
+google-ai-edge/gallery	25665	2896	Apache-2.0	Kotlin	false	2026-12-09T09:04:05Z	511	main	A gallery that showcases on-device ML/GenAI use cases and allows people to try and use mod
+google-ai-edge/LiteRT	3658	525	Apache-2.0	C++	false	2026-12-09T17:17:54Z	3438	main	LiteRT, successor to TensorFlow Lite. is Google's On-device framework for high-performance
+mlc-ai/mlc-llm	23439	2192	Apache-2.0	Python	false	2026-11-21T11:46:42Z	384	main	Universal LLM Deployment Engine with ML Compilation
+alibaba/MNN	16752	2569	Apache-2.0	C++	false	2026-12-09T02:57:51Z	149	master	MNN: A blazing-fast, lightweight inference engine battle-tested by Alibaba, powering high-
+pytorch/executorch	5219	1305	NOASSERTION	Python	false	2026-12-09T17:14:55Z	1530	main	On-device AI across mobile, embedded and edge for PyTorch
+microsoft/onnxruntime	83	40	MIT	C++	false	2026-12-09T16:04:05Z	1987	main	ONNX Runtime: cross-platform, high performance ML inferencing and training accelerator
+microsoft/onnxruntime-genai	3	6	MIT	C++	false	2026-12-09T01:08:03Z	316	main	Generative AI with ONNX Runtime
+mybigday/llama.rn	1085	139	MIT	C	false	2026-12-09T02:10:20Z	15	main	React Native binding of llama.cpp
+a-ghorbani/pocketpal-ai	10213	1273	MIT	TypeScript	false	2026-12-09T15:56:58Z	144	main	An app that brings language models directly to your phone.
+Vali-98/ChatterUI	2997	291	AGPL-3.0	TypeScript	false	2026-12-06T15:24:50Z	12	master	A frontend for running models on mobile or connecting to your preferred API providers.
+shubham0204/SmolChat-Android	933	156	Apache-2.0	Kotlin	false	2026-12-03T02:36:25Z	31	main	Running any GGUF SLMs/LLMs locally, on-device in Android
+shubham0204/Sentence-Embeddings-Android	76	12	Apache-2.0	Kotlin	false	2025-09-28T02:43:17Z	4	main	Embeddings from sentence-transformers in Android! Supports all-MiniLM-L6-V2, bge-small-en,
+rikkahub/rikkahub	9475	969	AGPL-3.0	Kotlin	false	2026-12-09T09:19:50Z	315	master	RikkaHub is an Android APP that supports for multiple LLM providers.
+llamatik/Llamatik	248	40	NOASSERTION	Kotlin	false	2026-12-09T16:30:03Z	15	main	True on-device AI SDK for Kotlin Multiplatform (Android, iOS, Desktop, JVM, WASM). LLM inf
+screenpipe/screenpipe	22720	2340	NOASSERTION	Rust	false	2026-12-09T15:10:42Z	28	main	YC (S26) | Screenpipe finds the work worth automating | Continuously record computer work 
+mycelia-tech/mycelia	34	6	MIT	TypeScript	false	2026-11-26T09:53:16Z	23	dev	Privacy-First AI Memory 
+mem0ai/mem0	70268	8391	Apache-2.0	Python	false	2026-12-09T09:26:50Z	1151	main	The Memory Layer for AI Agents - Drop-in memory infrastructure for AI agents and apps. Con
+letta-ai/letta	25692	2703	Apache-2.0	null	false	2026-10-18T22:28:04Z	0	main	Platform for stateful agents: AI with advanced memory that can learn and self-improve over
+run-llama/llama_index	53200	8768	MIT	Python	false	2026-12-08T21:27:34Z	1764	main	LlamaIndex is the document processing platform for AI
+langchain-ai/langchain	150590	25259	MIT	Python	false	2026-12-09T15:45:28Z	826	master	The agent engineering platform.
+microsoft/graphrag	36986	3923	MIT	Python	false	2026-12-08T22:57:06Z	75	main	A modular graph-based Retrieval-Augmented Generation (RAG) system
+kuzudb/kuzu	4024	530	MIT	C++	true	2025-10-10T15:34:00Z	329	master	Embedded property graph database built for speed. Vector search and full-text search built
+cozo-org/cozo	ERROR	-	-	-	-	-	-	-	404 Not Found (repository gone / moved)
+asg017/sqlite-vec	8294	373	Apache-2.0	C	false	2026-05-18T06:50:45Z	257	main	A vector search SQLite extension that runs anywhere!
+asg017/sqlite-vss	2008	74	MIT	C++	false	2024-05-05T20:00:16Z	80	main	A SQLite extension for efficient vector search, based on Faiss!
+unum-cloud/USearch	4422	392	Apache-2.0	C++	false	2026-12-05T17:12:10Z	39	main	One proximity graph for vector search, sparse products & attention across RAM, VRAM & NVMe
+nmslib/hnswlib	5377	871	Apache-2.0	C++	false	2026-09-15T11:56:10Z	321	master	Header-only C++/python library for fast approximate nearest neighbors
+facebookresearch/faiss	42086	4705	MIT	C++	false	2026-12-08T22:13:39Z	422	main	A library for efficient similarity search and clustering of dense vectors.
+objectbox/objectbox-java	4631	309	Apache-2.0	Java	false	2026-11-17T06:10:17Z	146	main	Database for Android and JVM - first and fast, lightweight on-device vector database
+sqlcipher/sqlcipher	7350	1407	BSD-3-Clause	C	false	2026-12-01T15:01:09Z	12	master	SQLCipher is a standalone fork of SQLite that adds 256 bit AES encryption of database file
+sqldelight/sqldelight	6907	585	Apache-2.0	Kotlin	false	2026-11-18T22:06:02Z	375	main	SQLDelight - Generates typesafe Kotlin APIs from SQL
+tink-crypto/tink-java	319	42	Apache-2.0	Java	false	2026-12-09T14:55:00Z	19	main	Java implementation of Tink
+signalapp/libsignal	6225	834	AGPL-3.0	Rust	false	2026-12-08T20:22:34Z	25	main	Home to the Signal Protocol as well as other cryptographic primitives which make Signal po
+signalapp/Signal-Android	29766	6977	AGPL-3.0	Kotlin	false	2026-12-03T19:45:01Z	489	main	A private messenger for Android.
+TelegramMessenger/Telegram-Android	30604	10979	GPL-2.0	Java	false	2026-12-08T14:01:55Z	724	master	Telegram for Android source
+Telegram-FOSS-Team/Telegram-FOSS	3330	494	GPL-2.0	Java	false	2024-08-25T10:50:37Z	278	master	Unofficial, FOSS-friendly fork of the original Telegram client for Android
+snakers4/silero-vad	10854	915	MIT	Python	false	2026-11-26T15:44:16Z	14	master	Silero VAD: pre-trained enterprise-grade Voice Activity Detector
+pyannote/pyannote-audio	10888	1153	MIT	Jupyter Notebook	false	2026-12-03T14:26:35Z	44	main	Neural building blocks for speaker diarization: speech activity detection, speaker change 
+m-bain/whisperX	26611	2727	BSD-2-Clause	Python	false	2026-11-21T12:32:21Z	234	main	WhisperX:  Automatic Speech Recognition with Word-level Timestamps (& Diarization)
+wenet-e2e/wespeaker	1483	213	Apache-2.0	Python	false	2026-09-22T03:23:59Z	38	master	Research and Production Oriented Speaker Verification, Recognition and Diarization Toolkit
+modelscope/3D-Speaker	3238	272	Apache-2.0	Python	false	2025-12-08T07:20:17Z	3	main	A Repository for Single- and Multi-modal Speaker Verification, Speaker Recognition and Spe
+speechbrain/speechbrain	11977	1773	Apache-2.0	Python	false	2026-11-25T16:24:02Z	215	develop	A PyTorch-based Speech Toolkit
+NVIDIA-NeMo/Speech	18826	3707	Apache-2.0	Python	false	2026-12-09T16:49:08Z	424	main	A scalable generative AI framework built for researchers and developers working on Large L
+alphacep/vosk-api	15310	1773	Apache-2.0	Jupyter Notebook	false	2026-12-02T11:43:37Z	604	master	Offline speech recognition API for Android, iOS, Raspberry Pi and servers with Python, Jav
+moonshine-ai/moonshine	11696	677	NOASSERTION	C++	false	2026-11-10T23:51:04Z	36	main	Very low latency speech to text, intent recognition, and text to speech, for building voic
+MinishLab/model2vec	2313	133	MIT	Python	false	2026-12-08T19:43:17Z	0	main	Fast State-of-the-Art Static Embeddings
+google/oboe	4147	652	Apache-2.0	C++	false	2026-11-30T19:13:57Z	164	main	Oboe is a C++ library that makes it easy to build high-performance audio apps on Android.
+androidx/media	3117	1058	Apache-2.0	Java	false	2026-12-09T15:01:10Z	959	release	Jetpack Media3 support libraries for media use cases, including ExoPlayer, an extensible m
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/repos/repos#get-a-repository","status":"404"}androidx/work	ERROR
+modelcontextprotocol/kotlin-sdk	1499	277	NOASSERTION	Kotlin	false	2026-12-09T17:00:16Z	135	main	The official Kotlin SDK for Model Context Protocol servers and clients. Maintained in coll
+openrecall/openrecall	2981	200	AGPL-3.0	Python	false	2025-09-24T08:19:55Z	79	main	OpenRecall is a fully open-source, privacy-first alternative to proprietary solutions like
+karakeep-app/karakeep	31141	1725	AGPL-3.0	TypeScript	false	2026-12-06T11:32:09Z	750	main	A self-hostable bookmark-everything app (links, notes and images) with AI-based automatic 
+deepsense-ai/edge-slm	107	13	MIT	C++	false	2024-04-12T09:15:09Z	2	main	This project is a native implementation of a RAG pipeline for Small Language Models tested
+tetherto/qvac	880	183	Apache-2.0	TypeScript	false	2026-12-09T17:18:23Z	95	main	Open-source local AI SDK - run AI on-device with no cloud, no API keys. Supports GGUF, RAG
+guidance-ai/guidance	21834	1219	MIT	Jupyter Notebook	false	2026-05-21T17:08:04Z	359	main	A guidance language for controlling large language models.
+dottxt-ai/outlines	16039	930	Apache-2.0	Python	false	2026-12-01T20:01:07Z	221	main	Structured Outputs
