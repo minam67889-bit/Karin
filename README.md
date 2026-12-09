@@ -35,7 +35,7 @@ access. That limitation is recorded, not glossed over — see `TEST_RESULTS.md` 
 # 2. One-time: generate the wrapper (the jar is not committed — KI-06)
 gradle wrapper --gradle-version 8.11.1
 
-# 3. JVM unit tests (the 96 tests currently written)
+# 3. JVM unit tests (the 83 tests currently written)
 ./gradlew test
 
 # 4. Debug APK

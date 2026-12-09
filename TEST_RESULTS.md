@@ -37,12 +37,12 @@ These are the only executed tests. They verify **structure**, not behaviour.
 
 ## 3. Unit tests written, never executed
 
-Counted by inspection of `src/test/**` (19 test files, 96 `@Test` functions). None has been
+Counted by inspection of `src/test/**` (13 test files, 83 `@Test` functions). None has been
 compiled, let alone run — a Kotlin test that does not compile is not a test.
 
 | Module | Test file(s) | `@Test` count | Status | What it is meant to prove |
 |---|---|---|---|---|
-| `core-common` | `UlidTest`, `FarsiNormalizerTest`, `UntrustedTextTest` | 5 / 6 / 4 | **NOT_EXECUTED** | ULID ordering + alphabet; Persian yeh/kaf/digits/ZWNJ normalisation; control-character policy |
+| `core-common` | `UlidTest`, `FarsiNormalizerTest`, `UntrustedTextTest` | 5 / 6 / 3 | **NOT_EXECUTED** | ULID ordering + alphabet; Persian yeh/kaf/digits/ZWNJ normalisation; control-character policy |
 | `core-domain` | `MemoryItemTest` | 5 | **NOT_EXECUTED** | invalid `MemoryItem` unrepresentable; INFERRED needs a model id; confidence bound; display-band escalation |
 | `memory` | `ExtractionValidatorTest`, `ConsolidatorTest`, `ContextAssemblerTest` | 7 / 6 / 4 | **NOT_EXECUTED** | hallucinated quotes rejected; relative dates rejected; user assertion never overwritten; conflicts surfaced; token budget and `<data>` fencing respected; `citedIds` returned |
 | `agent` | `AgentSecurityTest` | 13 | **NOT_EXECUTED** | unknown/disabled tool refused; scope violation; missing capability; extra args; confirm deny/approve; injection-like text stays data; circuit breaker; per-turn limit; expiry; args digested not stored |

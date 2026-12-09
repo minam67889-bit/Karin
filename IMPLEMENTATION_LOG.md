@@ -54,8 +54,8 @@ manual graph), D-045 (`native/` is fetched, never committed).
 Why the invariant-holding constructor and not a validator service: an invalid `MemoryItem` should
 be unrepresentable, not "validated somewhere".
 
-**Verified:** 16 unit tests written (`UlidTest`, `FarsiNormalizerTest`, `UntrustedTextTest`,
-`MemoryItemTest`) — **not executed**.
+**Verified:** 19 unit tests written (`UlidTest` 5, `FarsiNormalizerTest` 6, `UntrustedTextTest` 3,
+`MemoryItemTest` 5) — **not executed**.
 
 ## 2026-12-09 · M1.3 — `memory` (extraction contract, validator, consolidation, context assembly)
 
