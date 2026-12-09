@@ -102,6 +102,21 @@ jobs:
               out.extend(hits[:200])
               out.append("```")
               out.append("")
+          # Test failures (assertions), from the JUnit XML Gradle writes.
+          import glob, xml.etree.ElementTree as ET
+          failures = []
+          for f in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              try:
+                  tree = ET.parse(f)
+              except Exception:
+                  continue
+              for tc in tree.iter("testcase"):
+                  for fail in tc.findall("failure"):
+                      failures.append(f"{tc.get('classname')}.{tc.get('name')}: {(fail.get('message') or '').strip()[:400]}")
+          out.append(f"### failing tests — {len(failures)}")
+          out.append("```")
+          out.extend(failures[:60])
+          out.append("```")
           print("\n".join(out)[:60000])
           PY
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat diag.md)" > /dev/null

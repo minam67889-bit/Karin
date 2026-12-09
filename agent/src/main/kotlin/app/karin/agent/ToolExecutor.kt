@@ -46,7 +46,11 @@ public class ToolExecutor(
         val auditId = Ulid.at(now)
         val digest = sha256(canonical(call))
 
-        fun deny(reason: DenyReason, detail: String, decision: AuditEntry.Decision = AuditEntry.Decision.DENY): ProposalOutcome.Denied {
+        suspend fun deny(
+            reason: DenyReason,
+            detail: String,
+            decision: AuditEntry.Decision = AuditEntry.Decision.DENY,
+        ): ProposalOutcome.Denied {
             consecutiveDenials++
             if (consecutiveDenials >= limits.consecutiveDenialsToTrip) circuitOpen = true
             return ProposalOutcome.Denied(reason, auditId).also {

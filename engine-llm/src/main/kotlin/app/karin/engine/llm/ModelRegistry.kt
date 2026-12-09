@@ -96,8 +96,10 @@ public object HardwareFit {
         else -> 1.0
     }
 
-    public fun fits(model: ModelDescriptor, totalRamGb: Int): Boolean =
-        model.paramsB == null || model.paramsB <= allowedMaxParamsGb(totalRamGb)
+    public fun fits(model: ModelDescriptor, totalRamGb: Int): Boolean {
+        val params = model.paramsB ?: return true
+        return params <= allowedMaxParamsGb(totalRamGb)
+    }
 
     public fun recommendedContext(model: ModelDescriptor, totalRamGb: Int): Int = when {
         totalRamGb >= 11 && (model.paramsB ?: 0.0) <= 3.0 -> minOf(model.contextMax, 8_192)

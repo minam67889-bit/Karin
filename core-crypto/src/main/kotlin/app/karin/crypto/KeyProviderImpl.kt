@@ -36,7 +36,7 @@ class KeystoreKeyProvider(
     }
 
     override suspend fun initialise(passphrase: CharArray?, requireBiometric: Boolean): Result<Unit> = runCatching {
-        require(passphrase.isNullOrEmpty()) { "passphrase mode is not implemented yet (D-023)" }
+        require(passphrase == null || passphrase.isEmpty()) { "passphrase mode is not implemented yet (D-023)" }
         if (!wrappedKeyFile.exists()) {
             val dek = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
             wrappedKeyFile.parentFile?.mkdirs()

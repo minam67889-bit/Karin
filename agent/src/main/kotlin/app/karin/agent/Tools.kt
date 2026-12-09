@@ -53,14 +53,23 @@ public data class ToolSpec(
 public class ValidatedArgs internal constructor(
     private val values: Map<String, Any>,
 ) {
-    public fun text(name: String): String = values[name] as? String
-        ?: throw IllegalArgumentException("arg '$name' is not text")
+    public fun text(name: String): String {
+        val raw = values[name]
+        return raw as? String ?: throw IllegalArgumentException("arg '$name' is not text")
+    }
 
-    public fun int(name: String): Long = values[name] as? Long
-        ?: throw IllegalArgumentException("arg '$name' is not an int")
+    public fun int(name: String): Long {
+        val raw = values[name]
+        return raw as? Long ?: throw IllegalArgumentException("arg '$name' is not an int")
+    }
 
-    public fun ids(name: String): List<String> = values[name] as? List<*>
-        ?.mapNotNull { it as? String } ?: throw IllegalArgumentException("arg '$name' is not an id list")
+    public fun ids(name: String): List<String> {
+        val raw = values[name]
+        if (raw !is List<*>) throw IllegalArgumentException("arg '$name' is not an id list")
+        val out = ArrayList<String>(raw.size)
+        for (element in raw) if (element is String) out.add(element)
+        return out
+    }
 
     public fun has(name: String): Boolean = values.containsKey(name)
     public fun keys(): Set<String> = values.keys
