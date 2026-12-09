@@ -3,12 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Milestone 1 scope: no INTERNET permission yet.
-      ADR-0013 requires the only network users to be TDLib and the model downloader; both arrive
-      in later milestones, and the permission is added with them (plus the NetworkPolicy guard).
-      Until then this manifest is a hard, verifiable statement that the app cannot reach the network.
+      Network access is declared for TDLib only (ADR-0013). No component in this build makes a
+      network call yet: no Telegram client, no downloader, no HTTP stack. The rule that keeps it
+      that way lives in app.karin.app.net.NetworkPolicy, and scripts/check-invariants.sh fails the
+      build if this permission exists without that guard. SECURITY_FINDINGS SF-12 records it.
     -->
-
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application

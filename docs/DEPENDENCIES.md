@@ -10,34 +10,22 @@
 
 | `libs.*` alias | Maven coordinate | Version |
 |---|---|---|
-| `androidx-core-ktx` | `androidx.core:core-ktx` | 1.13.1 |
-| `androidx-lifecycle-runtime` | `androidx.lifecycle:lifecycle-runtime-ktx` | 2.8.4 |
-| `androidx-lifecycle-viewmodel-compose` | `androidx.lifecycle:lifecycle-viewmodel-compose` | 2.8.4 |
-| `androidx-activity-compose` | `androidx.activity:activity-compose` | 1.9.2 |
-| `androidx-navigation-compose` | `androidx.navigation:navigation-compose` | 2.8.0 |
-| `androidx-work-runtime` | `androidx.work:work-runtime-ktx` | 2.9.1 |
-| `androidx-biometric` | `androidx.biometric:biometric` | 1.2.0-alpha05 |
-| `androidx-datastore` | `androidx.datastore:datastore-preferences` | 1.1.1 |
-| `compose-bom` | `androidx.compose:compose-bom` | 2026.11.00 |
+| `androidx-core-ktx` | `androidx.core:core-ktx` | 1.15.0 |
+| `androidx-lifecycle-runtime` | `androidx.lifecycle:lifecycle-runtime-ktx` | 2.8.7 |
+| `androidx-lifecycle-viewmodel-compose` | `androidx.lifecycle:lifecycle-viewmodel-compose` | 2.8.7 |
+| `androidx-activity-compose` | `androidx.activity:activity-compose` | 1.9.3 |
+| `compose-bom` | `androidx.compose:compose-bom` | 2024.12.01 |
 | `compose-ui` | `androidx.compose.ui:ui` | BOM |
 | `compose-ui-tooling-preview` | `androidx.compose.ui:ui-tooling-preview` | BOM |
 | `compose-ui-tooling` | `androidx.compose.ui:ui-tooling` | BOM |
 | `compose-material3` | `androidx.compose.material3:material3` | BOM |
-| `compose-material-icons` | `androidx.compose.material:material-icons-extended` | BOM |
-| `room3-runtime` | `androidx.room3:room3-runtime` | 3.0.0-alpha01 |
-| `room3-ktx` | `androidx.room3:room3-ktx` | 3.0.0-alpha01 |
-| `room3-compiler` | `androidx.room3:room3-compiler` | 3.0.0-alpha01 |
-| `sqlcipher-android` | `net.zetetic:sqlcipher-android` | 4.21.0 |
-| `androidx-sqlite` | `androidx.sqlite:sqlite` | 2.7.0 |
-| `tink-android` | `com.google.crypto.tink:tink-android` | 1.13.0 |
 | `kotlinx-coroutines-core` | `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.9.0 |
 | `kotlinx-coroutines-android` | `org.jetbrains.kotlinx:kotlinx-coroutines-android` | 1.9.0 |
 | `kotlinx-coroutines-test` | `org.jetbrains.kotlinx:kotlinx-coroutines-test` | 1.9.0 |
-| `kotlinx-serialization-json` | `org.jetbrains.kotlinx:kotlinx-serialization-json` | 1.7.1 |
+| `kotlinx-serialization-json` | `org.jetbrains.kotlinx:kotlinx-serialization-json` | 1.7.3 |
 | `junit` | `junit:junit` | 4.13.2 |
 | `kotlin-test` | `org.jetbrains.kotlin:kotlin-test` | 2.1.20 |
 | `kotlin-test-junit` | `org.jetbrains.kotlin:kotlin-test-junit` | 2.1.20 |
-| `turbine` | `app.cash.turbine:turbine` | 1.1.0 |
 <!-- INVENTORY:END -->
 
 ## 1. Runtime dependencies (ship path)

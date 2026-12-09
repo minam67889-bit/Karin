@@ -1,0 +1,163 @@
+name: Build
+
+on:
+  push:
+    branches: [ main, 'arena/**' ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  invariants:
+    name: Structural invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architectural invariants
+        run: ./scripts/check-invariants.sh
+      - name: Documentation integrity
+        run: ./scripts/check-docs.py
+      - name: Dependency inventory drift
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, sys
+          toml = pathlib.Path('gradle/libs.versions.toml').read_text()
+          mods = re.findall(r'module\s*=\s*"([^"]+)"', toml)
+          doc = pathlib.Path('docs/DEPENDENCIES.md').read_text()
+          missing = [m for m in mods if m not in doc]
+          if missing:
+              print('coordinates not in inventory:', missing); sys.exit(1)
+          print(f'{len(mods)} coordinates documented')
+          PY
+
+  build:
+    name: Compile + unit tests + APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Show toolchain
+        run: |
+          java -version
+          gradle --version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+
+      - name: Install SDK platform 35 + build-tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: JVM unit tests
+        run: gradle test --no-daemon --stacktrace --continue
+
+      - name: Assemble debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Inspect APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ls -l "$APK"
+          unzip -l "$APK" | head -30
+          if unzip -l "$APK" | grep -E 'lib/(x86|x86_64|armeabi-v7a)/'; then
+            echo "::error::non-arm64 native libraries packaged"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+          retention-days: 21
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: karin-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90
+
+  release:
+    name: Publish APK to Releases
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: karin-debug-apk
+          path: dist
+
+      - name: Name and hash the artifact
+        id: meta
+        run: |
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
+          NAME="karin-m1-${SHORT_SHA}-debug.apk"
+          mv dist/app-debug.apk "dist/$NAME"
+          SHA=$(sha256sum "dist/$NAME" | cut -d' ' -f1)
+          SIZE=$(du -h "dist/$NAME" | cut -f1)
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update the rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > notes.md <<EOF
+          **Karin — Milestone 1 (Android foundation), debug build**
+
+          Commit: \`${{ github.sha }}\`
+          APK: \`${{ steps.meta.outputs.name }}\` (${{ steps.meta.outputs.size }})
+          SHA-256: \`${{ steps.meta.outputs.sha }}\`
+
+          \`\`\`
+          ${{ steps.meta.outputs.sha }}  ${{ steps.meta.outputs.name }}
+          \`\`\`
+
+          ### What this build is
+          - minSdk 31 / targetSdk 35, arm64-v8a — built for the Huawei Pura 70 (EMUI 14.2 / API 31)
+          - Compose shell: lock screen + honest status screen
+          - No model installed, no Telegram yet, no audio capture — those are M2/M5/M6
+          - Networking: the INTERNET permission is declared for TDLib, no code makes a request
+            (\`NetworkPolicy\`); backup and device-transfer are excluded
+
+          ### What is verified
+          - JVM unit tests ran on this runner (see the workflow run for the report)
+          - APK contents inspected in CI: no non-arm64 native libraries
+
+          ### What is NOT verified
+          - Nothing has been tested on a real device. Model inference, encrypted storage,
+            Telegram sync and audio are not implemented yet.
+          - This is a **debug** APK: debug-signed, not for distribution, not the M8 release artefact.
+
+          Full status: PROJECT_STATUS.md · test evidence: TEST_RESULTS.md
+          EOF
+
+          gh release view apk-latest > /dev/null 2>&1 || \
+            gh release create apk-latest \
+              --title "Karin APK — latest build" \
+              --notes-file notes.md \
+              --prerelease \
+              --target "$GITHUB_SHA"
+
+          gh release edit apk-latest --notes-file notes.md --prerelease --title "Karin APK — latest build"
+          gh release upload apk-latest "dist/${{ steps.meta.outputs.name }}" --clobber

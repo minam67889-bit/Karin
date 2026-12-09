@@ -4,24 +4,38 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The native library is built only when explicitly requested:
+//   ./gradlew :app:assembleDebug -Pkarin.native=true   (needs NDK 27 + CMake 3.22.1)
+// CI turns it on after the JVM/Compose build is green. Without it, NativeBridge reports
+// "unavailable" and the UI says so, which is the honest state until S-01 lands.
+val buildNative = (providers.gradleProperty("karin.native").orNull ?: "false").toBoolean()
+
 android {
     namespace = "app.karin.engine.llm"
-    compileSdk = 36
+    compileSdk = 35
     defaultConfig {
         minSdk = 31
-        ndk { abiFilters += listOf("arm64-v8a") }   // ADR-0002: llama.cpp demo refuses other ABIs
-        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
-    }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            // The llama.cpp source tree is fetched by scripts/fetch-native.sh into native/llama
-            version = "3.22.1"
+        if (buildNative) {
+            ndk { abiFilters += listOf("arm64-v8a") }   // ADR-0002: llama.cpp refuses other ABIs
+            externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
         }
     }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
-    buildFeatures { buildConfig = true }
+    if (buildNative) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {

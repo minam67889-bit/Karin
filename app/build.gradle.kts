@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "app.karin"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "app.karin"
         minSdk = 31                     // ADR-0017: Pura 70 / EMUI 14.2 is API 31
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-m1"
         vectorDrawables { useSupportLibrary = true }
@@ -53,10 +53,13 @@ dependencies {
     implementation(project(":core-pipeline"))
     implementation(project(":core-platform"))
     implementation(project(":engine-llm"))
+    implementation(project(":engine-speech"))
+    implementation(project(":engine-embed"))
     implementation(project(":memory"))
     implementation(project(":agent"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

@@ -1,41 +1,52 @@
 package app.karin.crypto
 
-import com.google.crypto.tink.Aead
-import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.subtle.AesGcmJce
 import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
- * Encrypted blob storage (audio, voiceprints, exports-in-progress). Per-file DEK wrapped by the
- * Keystore KEK; the file itself is AEAD-protected, so tampering is detected on read.
+ * Encrypted blob storage (audio, voiceprints, exports-in-progress): AES-256-GCM with a 12-byte
+ * nonce prefix and the associated data bound in, so a file moved to another context fails to open.
  *
- * Tink's streaming AEAD is the intended primitive (`docs/THREAT_MODEL.md` §5); the simple
- * in-memory variant below is a placeholder that keeps the API honest until the streaming keyset
- * is wired in P1. NOT RUN — see TEST_RESULTS.md TR-02.
+ * Why not Tink yet: Tink's streaming AEAD is the right primitive for multi-hundred-megabyte audio,
+ * and it is the intended replacement (D-051). The JCE primitive is used now because it needs no
+ * dependency and is already the same construction the Keystore path uses — and because a
+ * dependency that cannot be resolved here would break the build.
  */
-class BlobCipher(
-    private val keysetBytes: ByteArray,
-) {
-    init {
-        runCatching { AeadConfig.register() }
-    }
+class BlobCipher(private val key: ByteArray) {
 
-    private fun aead(): Aead = AesGcmJce(keysetBytes)
+    init {
+        require(key.size == 32) { "AES-256 requires a 32-byte key, got ${key.size}" }
+    }
 
     fun write(file: File, associatedData: ByteArray, body: ByteArray) {
         file.parentFile?.mkdirs()
-        file.writeBytes(aead().encrypt(body, associatedData))
+        val nonce = ByteArray(NONCE_LEN).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.updateAAD(associatedData)
+        val ciphertext = cipher.doFinal(body)
+        file.writeBytes(nonce + ciphertext)
     }
 
-    fun read(file: File, associatedData: ByteArray): ByteArray =
-        aead().decrypt(file.readBytes(), associatedData)
+    fun read(file: File, associatedData: ByteArray): ByteArray {
+        val blob = file.readBytes()
+        require(blob.size > NONCE_LEN) { "file too short to be a Karin blob" }
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(TAG_BITS, blob.copyOfRange(0, NONCE_LEN)),
+        )
+        cipher.updateAAD(associatedData)
+        return cipher.doFinal(blob.copyOfRange(NONCE_LEN, blob.size))
+    }
 
-    /** Bulk path for large files; implemented with streaming AEAD in P1. */
-    fun writeStream(file: File, associatedData: ByteArray, body: InputStream): Long =
-        throw UnsupportedOperationException("streaming AEAD lands in P1 (see IMPLEMENTATION_LOG M3)")
-
-    fun readStream(file: File, associatedData: ByteArray): OutputStream =
-        throw UnsupportedOperationException("streaming AEAD lands in P1")
+    private companion object {
+        const val TRANSFORM = "AES/GCM/NoPadding"
+        const val NONCE_LEN = 12
+        const val TAG_BITS = 128
+    }
 }

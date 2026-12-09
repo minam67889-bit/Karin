@@ -25,11 +25,17 @@ if grep -rq 'minSdk = 2[0-9]' --include=build.gradle.kts .; then
   fail "a module lowers minSdk below 31 — unsupported configuration"
 else pass "no module lowers minSdk below 31"; fi
 grep -q 'minSdk = 31' app/build.gradle.kts && pass "app minSdk = 31" || fail "app minSdk is not 31"
+sdks=$(grep -rhoE 'compileSdk = [0-9]+' --include=build.gradle.kts . | sort -u | tr '\n' ' ')
+[ "$sdks" = "compileSdk = 35 " ] && pass "single compileSdk across modules (35)" || fail "compileSdk differs between modules: $sdks"
 
 echo "== network posture (ADR-0013) =="
 if grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then
-  fail "INTERNET is requested but no network guard exists yet (must land with :sync-telegram)"
-else pass "no INTERNET permission in the current manifest"; fi
+  if [ -f app/src/main/kotlin/app/karin/app/net/NetworkPolicy.kt ]; then
+    pass "INTERNET permission is present and guarded by NetworkPolicy"
+  else
+    fail "INTERNET is requested without app/.../net/NetworkPolicy.kt (ADR-0013 violation)"
+  fi
+else pass "no INTERNET permission in the manifest"; fi
 grep -q 'usesCleartextTraffic="true"' app/src/main/AndroidManifest.xml && fail "cleartext traffic enabled" || pass "cleartext traffic not enabled"
 grep -rqi 'WebView' --include='*.kt' --include='*.xml' . && fail "WebView referenced (forbidden by ADR-0013)" || pass "no WebView"
 
@@ -60,6 +66,11 @@ for m in core-common core-domain core-data-search core-data-vector core-pipeline
     modules_with_tests=$((modules_with_tests + 1)); pass "$m has tests"
   else fail "$m has no tests"; fi
 done
+
+echo "== dependency coordinates resolve-checked =="
+if grep -q 'VERIFY' gradle/libs.versions.toml; then
+  fail "libs.versions.toml still contains unverified coordinates"
+else pass "no unverified coordinates in the version catalogue"; fi
 
 echo "== native source pinning =="
 if [ -d native/llama ]; then

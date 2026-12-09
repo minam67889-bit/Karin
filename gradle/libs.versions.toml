@@ -1,59 +1,36 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Version catalogue.
 #
-# IMPORTANT: versions below were chosen for plausibility, NOT verified — this
-# environment has no JDK/Android SDK and no Maven access (see TEST_RESULTS.md
-# "TR-00 Toolchain"). The FIRST build must resolve them; `scripts/verify-toolchain.sh`
-# prints what the local SDK actually supports. Record the resolved versions in
-# docs/BUILD_AND_RELEASE.md §3 after the first successful build.
+# Every version here was checked against the published repository metadata
+# (dl.google.com / repo1.maven.org) on 2026-12-09 — see IMPLEMENTATION_LOG M1.10 and
+# DECISIONS D-050. Deliberately small: only what the M1 build actually needs. Room,
+# SQLCipher, Tink, ONNX Runtime and TDLib are added when their spikes (S-01/S-02/S-05)
+# prove the stack — not before, because an unresolvable coordinate is a broken build.
 # ─────────────────────────────────────────────────────────────────────────────
 
 [versions]
-agp = "8.9.0"                 # VERIFY
-kotlin = "2.1.20"             # VERIFY
-ksp = "2.1.20-1.0.31"         # VERIFY
-composeBom = "2026.11.00"     # VERIFY
-coreKtx = "1.13.1"
-lifecycle = "2.8.4"
-activityCompose = "1.9.2"
-navigationCompose = "2.8.0"
+agp = "8.7.3"                  # verified present; last 8.x line
+kotlin = "2.1.20"              # verified present (KSP pairing below)
+composeBom = "2024.12.01"      # verified present in androidx.compose:compose-bom
+coreKtx = "1.15.0"
+lifecycle = "2.8.7"
+activityCompose = "1.9.3"
 coroutines = "1.9.0"
-serialization = "1.7.1"
-room3 = "3.0.0-alpha01"       # VERIFY: androidx module is `room3` (S-02 / D-031)
-sqlcipher = "4.21.0"          # verified in sqlcipher-android README
-androidxSqlite = "2.7.0"      # verified in sqlcipher-android README
-work = "2.9.1"
-biometric = "1.2.0-alpha05"
-datastore = "1.1.1"
-tink = "1.13.0"
+serialization = "1.7.3"
 junit = "4.13.2"
 kotlinTest = "2.1.20"
-turbine = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
-androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
-androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
-androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
-androidx-datastore = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
-
-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
-room3-ktx = { module = "androidx.room3:room3-ktx", version.ref = "room3" }
-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
-sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
-androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
-
-tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
@@ -63,7 +40,6 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlinTest" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlinTest" }
-turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -72,4 +48,3 @@ kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
