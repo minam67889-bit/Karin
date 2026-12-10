@@ -21,12 +21,32 @@ jobs:
     timeout-minutes: 120
     env:
       NDK: /usr/local/lib/android/sdk/ndk/27.0.12077973
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.0.12077973
       API: "31"
       TD_TAG: v1.8.0
       OSSL_TAG: openssl-3.0.15
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 1 }
+
+      # OpenSSL's android config *requires* a real NDK with source.properties, and dies with
+      # "$ANDROID_NDK_ROOT=… is invalid" when the path is missing entirely. On the runner images the
+      # NDK is installed on demand, not assumed (KI-24).
+      - name: Install NDK 27
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          if [ ! -f "$NDK/source.properties" ]; then
+            SDKMANAGER=$(command -v sdkmanager || true)
+            if [ -z "$SDKMANAGER" ]; then
+              SDKMANAGER=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)
+            fi
+            test -n "$SDKMANAGER" || { echo "::error::sdkmanager not found"; exit 1; }
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" --install "ndk;27.0.12077973"
+          fi
+          test -f "$NDK/source.properties"
+          echo "NDK ok: $NDK"
 
       - name: Cache OpenSSL and TDLib sources
         uses: actions/cache@v4
