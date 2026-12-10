@@ -23,7 +23,7 @@ jobs:
       NDK: /usr/local/lib/android/sdk/ndk/27.0.12077973
       ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.0.12077973
       API: "31"
-      TD_TAG: v1.8.0
+      TD_TAG: v1.8.71
       OSSL_TAG: openssl-3.0.15
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +86,9 @@ jobs:
           fi
           ls -l ~/td/openssl-out/lib/libcrypto.a
 
+      # CMP0057: the NDK's flags.cmake uses `IN_LIST` without setting the policy, and a toolchain file
+      # is processed in its own policy scope, so the project's cmake_minimum_required cannot fix it.
+      # Setting the default policy on the command line is the documented escape hatch (KI-24).
       - name: Configure TDLib
         run: |
           exec > >(tee -a "$HOME/build.log") 2>&1
@@ -95,6 +98,8 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM="android-$API" \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_DEFAULT_CMP0057=NEW \
+            -DTD_ENABLE_JNI=OFF \
             -DOPENSSL_ROOT_DIR="$HOME/td/openssl-out" \
             -DOPENSSL_INCLUDE_DIR="$HOME/td/openssl-out/include" \
             -DOPENSSL_CRYPTO_LIBRARY="$HOME/td/openssl-out/lib/libcrypto.a" \
