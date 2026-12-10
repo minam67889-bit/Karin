@@ -446,3 +446,4 @@ not be installed until the secret holds the real keystore.
 | Memory explain itself | The Memory tab says how many segments are waiting and why they have no text; `StoreHealth` lists documents that failed to decrypt. | Compile. |
 | Telegram | Process-scoped client (`TelegramHost`), graceful `TdClient.shutdown()` waiting for `authorizationStateClosed`, no shutdown on screen disposal, stored chats visible before `READY`, diagnostics in the card. | Compile + unit tests. |
 | Manifest | `largeHeap="true"` so a large whisper model has room to open. | Manifest review. |
+| Build | Check `48623429761` green (one compile error on `TdClient.shutdown` fixed first), then `[apk]` run `48624337260` green: `karin-m1-7432d79-release.apk`, 46,064,886 B, V3 `CN="Karin Personal, O=Karin, C=IR"`. | release assets + `signing-report.txt`. |
