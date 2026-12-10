@@ -139,7 +139,9 @@ fun TelegramScreen(controller: TelegramController) {
 
         if (auth.step == AuthStep.READY) {
             val open = controller.openChat
-            if (open == null) ChatList(controller) else ChatDetail(controller, open)
+            Column(Modifier.fillMaxWidth().weight(1f)) {
+                if (open == null) ChatList(controller) else ChatDetail(controller, open)
+            }
         } else {
             Text("Activity", style = MaterialTheme.typography.titleSmall)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -155,7 +157,7 @@ fun TelegramScreen(controller: TelegramController) {
  */
 @Composable
 private fun ChatList(controller: TelegramController) {
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -208,7 +210,7 @@ private fun ChatList(controller: TelegramController) {
  */
 @Composable
 private fun ChatDetail(controller: TelegramController, chat: StoredChat) {
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { controller.closeChat() }) { Text("← Back") }
             Text(chat.title.ifBlank { "chat ${chat.id}" }, style = MaterialTheme.typography.titleSmall)

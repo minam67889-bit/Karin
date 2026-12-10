@@ -7,6 +7,7 @@ import app.karin.telegram.TelegramMessage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
 
 @Serializable
 data class StoredTelegramMessage(

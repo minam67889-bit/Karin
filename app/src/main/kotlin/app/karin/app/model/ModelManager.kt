@@ -122,6 +122,28 @@ class ModelManager(
     fun byKind(kind: ModelKind): List<ModelEntry> = list().filter { it.modelKind == kind }
 
     /**
+     * Chat or embedding? A GGUF carries no flag we can read before loading it, and the file name is
+     * the only evidence at import time. Known embedding families are matched explicitly; everything
+     * else is a chat model, and the Models tab lets the owner correct the guess.
+     */
+    fun guessKind(fileName: String): String {
+        val name = fileName.lowercase()
+        val embeddingFamilies = listOf(
+            "embed", "bge", "e5-", "jina", "nomic", "gte-", "mxbai", "snowflake", "arctic-embed",
+        )
+        return if (embeddingFamilies.any { it in name }) ModelKind.EMBED.name else ModelKind.LLM.name
+    }
+
+    /** Changes what a file is for, and drops it from any active slot it no longer belongs to. */
+    fun setKind(entry: ModelEntry, kind: ModelKind) {
+        val before = prefs()
+        update(entry.copy(kind = kind.name))
+        if (before.activeLlm == entry.id && kind != ModelKind.LLM) setActiveLlm(null)
+        if (before.activeAsr == entry.id && kind != ModelKind.ASR) setActiveAsr(null)
+        if (before.activeEmbed == entry.id && kind != ModelKind.EMBED) setActiveEmbed(null)
+    }
+
+    /**
      * Registers a file that was downloaded straight into [modelsDir] (D-081).
      *
      * Same bookkeeping as an import — hash, size, kind — because a downloaded file and a picked file
@@ -146,7 +168,7 @@ class ModelManager(
             sha256 = sha,
             sizeBytes = file.length(),
             importedAt = System.currentTimeMillis(),
-            kind = if (isWhisper) ModelKind.ASR.name else kindOf(name),
+            kind = if (isWhisper) ModelKind.ASR.name else guessKind(name),
             profile = if (isWhisper) whisperProfileOf(name) else null,
         )
         store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)

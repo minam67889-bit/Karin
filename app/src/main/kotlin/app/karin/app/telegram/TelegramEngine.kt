@@ -342,7 +342,11 @@ class TelegramEngine(
         _busy.value = true
         return try {
             val states = linkedMapOf(
-                chatId to ChatSyncState(chatId = chatId.toString(), kind = ChatKind.PRIVATE),
+                chatId to ChatSyncState(
+                    chatId = chatId.toString(),
+                    kind = ChatKind.PRIVATE,
+                    lastMessageAtMs = store.chat(chatId)?.newestMessageMs ?: 0,
+                ),
             )
             fetch(client, chatId, fromMessageId = 0, limit = limit, states = states)
         } catch (t: Throwable) {
@@ -360,7 +364,11 @@ class TelegramEngine(
         _busy.value = true
         return try {
             val states = linkedMapOf(
-                chatId to ChatSyncState(chatId = chatId.toString(), kind = ChatKind.PRIVATE),
+                chatId to ChatSyncState(
+                    chatId = chatId.toString(),
+                    kind = ChatKind.PRIVATE,
+                    lastMessageAtMs = store.chat(chatId)?.newestMessageMs ?: 0,
+                ),
             )
             fetch(client, chatId, fromMessageId = fromMessageId, limit = limit, states = states)
         } catch (t: Throwable) {

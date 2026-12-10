@@ -46,7 +46,7 @@ class ModelsController(
         private set
 
     val whisperLinked: Boolean get() = app.karin.engine.speech.WhisperAsrEngine.supported()
-    val embedLinked: Boolean get() = app.karin.engine.llm.LlamaEmbed.available
+    val embedLinked: Boolean get() = app.karin.engine.llm.NativeEmbedder.supported()
 
     fun refresh() {
         chat = session.models.byKind(ModelKind.LLM)
