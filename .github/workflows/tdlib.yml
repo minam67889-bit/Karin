@@ -55,11 +55,11 @@ jobs:
           export ANDROID_NDK_ROOT="$NDK"
           if [ ! -f ~/td/openssl-out/lib/libcrypto.a ]; then
             cd ~/td/openssl
-            # OpenSSL 3.0 has no "no-apps" option (it arrived later); only the libraries are built
-            # via the build_libs target, so the apps are never compiled anyway. Passing an unknown
-            # option makes Configure exit non-zero — that was the failure in runs 48520232359 and
-            # earlier, not the cross-compilation itself (KI-24).
-            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-docs \
+            # OpenSSL 3.0 knows only a short list of "no-…" options; explicit *targets* are how you
+            # skip work (build_libs never compiles apps or docs). Every extra flag invented here made
+            # Configure exit before the compiler ran: "Unsupported options: no-apps", then "no-docs"
+            # (runs 48520232359, 48539488918). Keep this list minimal.
+            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared \
               --prefix="$HOME/td/openssl-out" --openssldir="$HOME/td/openssl-out/ssl"
             make -j"$(nproc)" build_libs
             make install_dev
