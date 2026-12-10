@@ -31,12 +31,22 @@ class CaptureController(
     var message by mutableStateOf<String?>(null)
         private set
 
-    /** Segment count waiting for whisper; refreshed with the list so the tab never lies about work. */
-    val pendingTranscription: Int get() = session.transcription.pendingCount()
+    /**
+     * Compose state, not a getter (D-082). As a `get()` it read the spool once and the tab kept showing
+     * the old number — which is why "new items" looked like they never arrived and the Transcribe
+     * button stayed greyed out.
+     */
+    var pendingTranscription by mutableStateOf(session.transcription.pendingCount())
+        private set
+    var transcriptCount by mutableStateOf(session.transcripts.list().size)
+        private set
 
     val transcriptionProgress = session.transcription.state
 
     var transcriptionMessage by mutableStateOf<String?>(null)
+        private set
+
+    var settings by mutableStateOf(session.transcriptionSettings.get())
         private set
 
     init {
@@ -58,6 +68,9 @@ class CaptureController(
 
     fun refresh() {
         segments = session.segments.list()
+        pendingTranscription = session.transcription.pendingCount()
+        transcriptCount = session.transcripts.list().size
+        settings = session.transcriptionSettings.get()
         storageBytes = session.segments.totalBytes()
         speechMillis = session.segments.speakMillis()
     }
@@ -80,12 +93,34 @@ class CaptureController(
      * Speech → text, on demand (D-072). Runs on the session scope so it survives leaving the tab; the
      * UI reads the same StateFlow for progress.
      */
-    fun transcribe() {
+    /** Auto-conversion on/off — the stop/resume switch the owner asked for. */
+    fun setAutoTranscribe(enabled: Boolean) {
+        session.transcriptionSettings.update { it.copy(autoTranscribe = enabled) }
+        settings = session.transcriptionSettings.get()
+        message = if (enabled) "speech is converted to text continuously" else "conversion paused"
+    }
+
+    /** Force a pass now, regardless of the auto setting. */
+    fun transcribeNow() {
         transcriptionMessage = null
         scope.launch {
-            val progress = session.transcription.transcribePending()
+            val progress = session.transcription.transcribePending(maxWindows = 8)
             transcriptionMessage = progress.message
             refresh()
         }
+    }
+
+    fun transcribe() = transcribeNow()
+
+    /** Language hint for whisper: "auto" by default, or fa/en when the owner knows better. */
+    fun setLanguage(language: String) {
+        session.transcriptionSettings.update { it.copy(language = language) }
+        settings = session.transcriptionSettings.get()
+        transcriptionMessage = "language: $language (applies to the next window)"
+    }
+
+    fun setMinWindowMs(ms: Int) {
+        session.transcriptionSettings.update { it.copy(minWindowMs = ms.coerceIn(1_000, 10_000)) }
+        settings = session.transcriptionSettings.get()
     }
 }

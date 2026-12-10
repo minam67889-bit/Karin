@@ -113,11 +113,15 @@ class CaptureService : Service() {
     private suspend fun autoTranscribe(session: app.karin.app.AppSession) {
         delay(FIRST_TRANSCRIBE_DELAY_MS)
         while (true) {
+            // Continuous by default, and pausable from the Record tab (D-082): the owner said "keep
+            // converting, let me stop and resume" — not "convert once every ten minutes".
+            val settings = session.transcriptionSettings.get()
             val pending = session.transcription.pendingCount()
             val idle = !CaptureBus.state.value.inSpeech
-            if (pending > 0 && idle) {
-                val progress = session.transcription.transcribePending(maxSegments = 6)
+            if (settings.autoTranscribe && pending > 0 && idle) {
+                val progress = session.transcription.transcribePending(maxWindows = 3)
                 progress.message?.let { notify("Listening — $it") }
+                continue   // more may be waiting; loop again without the full interval
             }
             // Vectors for transcripts that predate the current embedding model. Cheap when there is
             // nothing to do (one list read) and silent when no model is chosen.
@@ -195,8 +199,8 @@ class CaptureService : Service() {
         // Seven days, not one: if whisper has no model or the phone was in a drawer, a 24-hour rule
         // would delete speech nobody ever read. Expired audio leaves a visible gap in the record.
         private const val DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000L
-        private const val FIRST_TRANSCRIBE_DELAY_MS = 90_000L
-        private const val TRANSCRIBE_INTERVAL_MS = 10 * 60 * 1000L
+        private const val FIRST_TRANSCRIBE_DELAY_MS = 20_000L
+        private const val TRANSCRIBE_INTERVAL_MS = 15_000L
 
         /** Seven days of untranscribed speech is the ceiling; the UI shows the real number. */
         const val RETENTION_MS = DEFAULT_RETENTION_MS

@@ -100,7 +100,18 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
                 Tab.entries.forEach { entry ->
                     NavigationBarItem(
                         selected = tab == entry,
-                        onClick = { tab = entry },
+                        onClick = {
+                            tab = entry
+                            // Each tab reads stores the others write; refresh on entry instead of
+                            // showing a number from whenever the screen was first composed.
+                            when (entry) {
+                                Tab.MEMORY -> cards.refresh()
+                                Tab.RECORD -> capture.refresh()
+                                Tab.MODELS -> models.refresh()
+                                Tab.TELEGRAM -> telegram.refresh()
+                                else -> Unit
+                            }
+                        },
                         icon = { Text(entry.label.take(1)) },
                         label = { Text(entry.label) },
                     )

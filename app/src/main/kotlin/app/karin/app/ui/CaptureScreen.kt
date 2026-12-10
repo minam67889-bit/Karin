@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -124,16 +126,46 @@ fun CaptureScreen(controller: CaptureController) {
 
         val transcription by controller.transcriptionProgress.collectAsState()
         SectionCard("Speech → text") {
-            KeyValue("Waiting for whisper", controller.pendingTranscription.toString())
-            KeyValue("Transcribed", transcription.done.toString())
-            if (transcription.running) Hint("working… ${transcription.pending} left")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = controller.settings.autoTranscribe, onCheckedChange = { controller.setAutoTranscribe(it) })
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(if (controller.settings.autoTranscribe) "Converting continuously" else "Paused — press to resume")
+                    Hint(
+                        if (controller.settings.autoTranscribe)
+                            "every few seconds while nobody is talking; press the switch to stop"
+                        else "nothing is transcribed until you resume",
+                    )
+                }
+            }
+            KeyValue("Waiting (audio, no text)", controller.pendingTranscription.toString())
+            KeyValue("Transcripts stored", controller.transcriptCount.toString())
+            KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
+            if (transcription.running) Hint("working… ${transcription.pending} window(s) left")
             controller.transcriptionMessage?.let { Hint(it) }
+
+            Text("Whisper language", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("auto", "fa", "en").forEach { option ->
+                    val selected = controller.settings.language == option
+                    if (selected) {
+                        Button(onClick = { controller.setLanguage(option) }) { Text(option) }
+                    } else {
+                        OutlinedButton(onClick = { controller.setLanguage(option) }) { Text(option) }
+                    }
+                }
+            }
+            Hint(
+                "Auto is honest but noisy on short clips; if you mostly speak Persian, pick fa. " +
+                    "Windows shorter than ${controller.settings.minWindowMs / 1000}s are merged before whisper sees them.",
+            )
             Button(
-                onClick = { controller.transcribe() },
+                onClick = { controller.transcribeNow() },
                 enabled = !transcription.running && controller.pendingTranscription > 0,
             ) { Text("Transcribe now") }
-            Hint("Needs a multilingual whisper .bin imported in the Chat tab's model menu. " +
-                "Audio is deleted as soon as its text exists.")
+            if (controller.pendingTranscription == 0) {
+                Hint("Nothing is waiting. New speech appears here a few seconds after you stop talking.")
+            }
+            Hint("Audio is deleted as soon as its text exists.")
         }
 
         Text("Segments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
