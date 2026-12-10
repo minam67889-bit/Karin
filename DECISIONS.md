@@ -205,3 +205,29 @@ problem (L-06) and keeps the download honest.
 If the native library is missing, the Status tab says "not loaded" and the chat reports
 `LLM_NATIVE_MISSING` — the same honest-failure rule as `UnavailableAsrEngine`. A silent "empty
 answer" would be indistinguishable from a broken model.
+### D-060 — Build logs are published to a `ci-logs` branch, not to a chat log
+
+**Context.** From this environment the Actions log blobs are unreachable, and the issue-comment
+diagnostics channel silently stopped posting. Three consecutive iterations were spent guessing why a
+"successful-looking" step had actually failed.
+
+**Decision.** On every run, a best-effort step writes `test.log`, `native.log`, `apk.log` (tail-capped)
+and `status.txt` (step outcomes, native artefacts, APK native-lib table) to a force-pushed `ci-logs`
+branch, readable through the contents API. The branch is a scratch channel, never merged, never a
+source of truth for code.
+
+**Consequence.** Any future failure is diagnosable in one call. Cost: one extra small branch.
+
+### D-061 — "The native engine was built" means `libllama.so` exists
+
+**Context.** The first assertion grepped for a CMake `STATUS` message; Gradle swallows CMake configure
+output, so a *successful* llama.cpp build was reported as a stub and the APK was assembled from the
+stub instead.
+
+**Decision.** The native step succeeds only if the build produced `libllama.so` (the real path links
+llama/ggml as shared libraries; the stub links neither). The build is offline-first with an online
+fallback, because AGP resolves `lint-gradle` at configuration time and that artefact is not always
+cached.
+
+**Consequence.** A stub can no longer pass as the real engine, and a rate-limited cache no longer
+costs the whole native build.

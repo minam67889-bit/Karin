@@ -76,6 +76,20 @@ path, so the next attempt cannot lie about which source it built.
 Rules unchanged: these become PASS only with a runner and a device, and until then the release notes
 must not imply otherwise.
 
+## 4d. Executed after the chat/memory slice (run `48491679820`, commit `caf4a96`)
+
+| What actually ran | Where | Result |
+|---|---|---|
+| Structural invariants | Actions, 10 checks | **PASS** |
+| 91 JVM unit tests on the new chat/memory/prompt code | Actions, Gradle `test` | **PASS** |
+| NDK 27 + CMake configure of `jni_bridge.cpp` against the pinned llama.h | Actions | **PASS** after fixing `use_mmap` → `LLAMA_LOAD_MODE_MMAP` |
+| Link + package: `libllama.so`, `libggml{,-base,-cpu}.so`, `libomp.so`, `libkarin_llm.so` | Actions, verified inside `app-debug.apk` | **PASS** |
+| Whole app compiles (all Kotlin modules, Compose screens) | Actions | **PASS** after fixing one import (`Modifier.weight` was pulled in from an internal symbol) |
+| APK assembled and published | `apk-latest` release | **PASS** — `karin-m1-caf4a96-debug.apk`, 43,144,308 B |
+
+What still did **not** run: any inference. Compiling `jni_bridge.cpp` proves the code is *valid C++
+against the real API*; it does not prove a token ever comes out of it. TR-41 stays BLOCKED.
+
 ## 5. Where this environment stands
 
 | ID | Check | Status |

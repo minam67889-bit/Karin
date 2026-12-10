@@ -11,7 +11,7 @@
 
 **The app has three working surfaces now** — chat with a user-imported GGUF (streaming, stop,
 tok/s), an encrypted memory of typed cards with Persian-aware search, and an honest status screen —
-on top of 91 unit-test executions that pass on CI. The debug APK is published on every push to the
+on top of 91 unit-test executions that pass on CI, and it now ships a **real** llama.cpp build. The debug APK is published on every push to the
 `apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
 JNI stub also compiles and ships; compiling against the real llama.cpp is blocked by Maven Central
 rate limiting (KI-16), not by our code. M1 stays **IN_PROGRESS** because
@@ -63,8 +63,8 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | Any Kotlin file compiles | GitHub Actions, JDK 17 + SDK 35 | **PASS** |
 | Unit tests pass | GitHub Actions | **91 executions, 0 failed** |
 | APK assembles | GitHub Actions | **PASS** (25,170,508 bytes, arm64-only native) |
-| Native engine compiles + packages | GitHub Actions (CI runs it before the APK) | stub **PASS**; real llama.cpp was **BLOCKED** by 429 at the last attempt (KI-16) |
-| Chat / memory / import flows run on a device | — | **NOT EXECUTED** (TR-40) |
+| Native engine compiles + packages | GitHub Actions run `48491679820` | **PASS** — `libllama.so` 12.8 MB, `libggml-base` 1.8 MB, `libggml-cpu` 1.9 MB, `libomp` 961 KB and `libkarin_llm.so` are inside the APK |
+| Chat / memory / import flows run on a device | — | **NOT EXECUTED** (TR-40…TR-44, KI-17) |
 | Native build against pinned llama.cpp | GitHub Actions | **BLOCKED** — HTTP 429 before the C++ stage |
 | APK installs and runs on Pura 70 | — | **NOT EXECUTED** |
 | Native engine builds and streams tokens | — | **NOT EXECUTED** (KI-04) |

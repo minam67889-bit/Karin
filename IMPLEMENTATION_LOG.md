@@ -251,3 +251,33 @@ Built:
 Not verified: none of this has run on a device, and the native path has not yet compiled against
 llama.cpp in this environment (429 blocking, KI-16) — the CI step now builds it, offline-first,
 before assembling the APK.
+
+### M1.13 — The compile gate, cleared (2026-12-09)
+
+Written in M1.12 is now *compiled*: all Kotlin modules, the Compose UI and a **real** llama.cpp
+engine. Executed evidence, run `48491679820` on `caf4a96`:
+
+| Step | Outcome |
+|---|---|
+| Structural invariants | PASS |
+| 91 JVM unit tests | PASS |
+| CMake + Clang against the pinned llama.h (NDK 27) | PASS |
+| Link + package | `libllama.so` 12.8 MB, `libggml.so` 204 KB, `libggml-base` 1.8 MB, `libggml-cpu` 1.9 MB, `libomp` 961 KB, `libkarin_llm.so` 46 KB — all **inside** `app-debug.apk` |
+| APK | `karin-m1-caf4a96-debug.apk`, 43,144,308 B, published to `apk-latest` |
+
+Four defects were found only because the build finally ran, and each was fixed rather than papered over:
+
+1. `Turn` was referenced unqualified in `PromptComposer` — the module did not compile at all.
+2. `Modifier.weight` was imported from `androidx.compose.foundation.layout` (an internal symbol);
+   it is a scope member and needs no import.
+3. `llama_model_params.use_mmap` no longer exists at the pinned commit — replaced with
+   `load_mode = LLAMA_LOAD_MODE_MMAP`.
+4. The workflow asserted on a CMake `STATUS` line that Gradle never forwards; it now asserts on
+   `libllama.so` being produced, which is what "the real engine was built" actually means.
+
+Two infrastructure gaps closed on the way: build logs are published to a `ci-logs` branch (Actions
+log blobs are unreachable from this environment, so a failing step used to be a dead end), and the
+native step now tries offline first and falls back online when an uncached artefact blocks
+configuration.
+
+**Still not executed:** inference. Nothing has loaded a GGUF; TR-41/TR-42 remain BLOCKED (KI-04).
