@@ -3,6 +3,7 @@ package app.karin.app
 import android.content.Context
 import app.karin.app.capture.SegmentSpool
 import app.karin.app.chat.ChatEngine
+import app.karin.app.chat.SessionRetriever
 import app.karin.app.chat.ChatStore
 import app.karin.app.memory.CardStore
 import app.karin.app.model.ModelManager
@@ -35,12 +36,20 @@ class AppSession(
 
     /** Speech segments (encrypted PCM until transcribed) — the always-on capture's landing zone. */
     val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
-    val chatEngine = ChatEngine(graph.llmEngine, models)
-
     val transcripts = TranscriptStore(json)
 
     /** Speech → text. Owns the whisper context; one instance per session. */
     val transcription = TranscriptionQueue(segments, transcripts, models, File(graph.dataDir, "models"))
+
+    /**
+     * Everything the model is allowed to know about the owner's life. Built before the chat engine so
+     * the engine cannot be constructed without it: a chat tab that silently ignores the transcripts
+     * would look identical to a working one (D-073).
+     */
+    val retriever = SessionRetriever(transcripts, cards, telegram)
+
+    val chatEngine = ChatEngine(graph.llmEngine, models, retriever)
+
 
     fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }

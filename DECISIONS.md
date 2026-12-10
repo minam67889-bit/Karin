@@ -363,3 +363,56 @@ the app, that was slow.
 `48520232331`); the new check job takes **88 seconds** warm (run `48530063447`) and 4 minutes cold.
 The inner loop can no longer be blocked by native toolchains, Maven rate limits or release publishing.
 The trade-off is explicit: an APK exists only for a commit that asked for one.
+
+## D-071 — Release signing key: generated once, kept out of the repository, injected by environment
+
+**Problem.** An Android update is only accepted if it is signed with the same key as the installed
+app. For a personal app that will be updated for years, losing the key means every device must be
+uninstalled and reinstalled, losing the encrypted database with it.
+
+**Decision.** A single PKCS#12 key (`karin-release.p12`, RSA 4096, `CN=Karin Personal`, 30-year
+validity, alias `karin`) is generated once. It never enters git — this repository is public, and a
+published release key is worse than none. `app/build.gradle.kts` resolves signing material in this
+order:
+
+1. environment: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`,
+   `ANDROID_KEY_ALIAS` — written from GitHub Secrets into `build/signing/release.p12` at build time;
+2. `signing/keystore.properties` — the local developer file, git-ignored.
+
+If neither is present the release variant is left unsigned instead of failing: a debug build must
+still be possible on a machine without the key. v2+v3 signatures, no v1 (minSdk 31).
+
+**Consequences.** CI can sign only if the four secrets exist; the *owner* must create them, because
+the automation token in this session is denied on the Actions secrets endpoint (`gh secret set` →
+403). `signing/HOW_TO_UPLOAD.md` holds the exact commands. Two backups of the `.p12` outside the
+repository are required — there is no recovery path without them.
+
+## D-072 — Transcription is a queue of jobs, not a loop inside the recorder
+
+**Problem.** Whisper needs minutes per hour of speech. If transcription runs in the capture service,
+the recording either stops or the phone is unusable while it runs; and a segment recorded before a
+model was imported would be skipped forever.
+
+**Decision.** Capture only writes segments. `TranscriptionQueue` feeds each pending segment through
+the existing `JobRunner` (lease, retry, terminal `FAILED`) with a `Stage.TRANSCRIBE` handler, and
+`SegmentSpool.markTranscribed` deletes the PCM in the same write that records the text.
+
+**Honesty rules that fall out of it.** No whisper native library, no imported model, or an
+English-only `.en` model → the queue returns the *reason* and marks nothing done; the Record tab shows
+the pending count so the gap is visible rather than looking like an empty day. A clip that yields no
+speech is a terminal failure, not an empty transcript.
+
+## D-073 — The model's knowledge of the owner is retrieval, and every block carries its source
+
+**Problem.** The chat model is a stock GGUF. Everything true about this person lives in cards,
+speech transcripts and synced Telegram messages. Feeding all of it into a 4k context is impossible,
+and feeding none of it makes Karin a generic chatbot with the user's name on it.
+
+**Decision.** `SessionRetriever` ranks cards, transcripts and Telegram messages by term overlap over
+`Bilingual.searchTokens` (the same fold used for Persian/English matching), then `ChatEngine` renders
+the winners through the existing `ContextAssembler`, so each block is a `<data id=… src=… trust=…>`
+fence. Pinned cards always come first; they are the owner's own instructions.
+
+**Consequences.** An answer that cites nothing is visibly unsourced. Ranking is explainable (term
+overlap + recency), which matters when a wrong answer must be traced. Embeddings replace the scorer
+later, behind the same `ContextRetriever` interface; `ContextAssembler` needs no change for that.

@@ -361,3 +361,14 @@ no APK) and `build.yml` (APK only with `[apk]` in the message or a manual dispat
 
 Measured: 20 min → **88 s warm / 4 min cold** for the check (run `48530063447` passed with all module
 tests and the app compiled).
+
+## M1.18 — Speech becomes text, and the model gets something to answer from
+
+| Slice | What was added | Evidence |
+|---|---|---|
+| ASR native | `engine-speech/src/main/cpp/whisper_jni.cpp` + CMake; whisper.cpp pinned in `scripts/fetch-native.sh` (v1.9.6). Stub build when the source tree is absent, exactly like llama.cpp. | `check.yml` compiles the Kotlin side; the native side is built only with `[apk]` (KI-28). |
+| ASR port | `WhisperAsrEngine : AsrEngine` — loads once per session, feeds float PCM, parses UTF-8 JSON segments, refuses wrong sample rate or sub-250 ms clips. | Compile job; unit-testable parser. |
+| ASR queue | `TranscriptionQueue` on `JobRunner`, `TranscriptStore` (encrypted), `SegmentSpool.markTranscribed` (text + PCM deletion in one write). | Record tab shows pending/done counters. |
+| Models | `ModelEntry.kind` (LLM/ASR), `.en` whisper refused, profile derived from the file name. | Import path. |
+| Context | `SessionRetriever` over cards/transcripts/Telegram (D-073), fed through `ContextAssembler` into every chat prompt. | `ChatEngine` requires a retriever, so an ignored corpus cannot compile. |
+| Telegram | `sync()` driven by `SyncPlanner` (recent → backfill, flood-wait), live `updateNewMessage` stored immediately. | KI-24 still blocks a real run: no `libtdjson.so` yet. |

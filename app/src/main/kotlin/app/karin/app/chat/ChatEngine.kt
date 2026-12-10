@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.flow
 class ChatEngine(
     private val engine: LlamaEngine,
     private val models: ModelManager,
+    /** Where the answer's evidence comes from: cards, transcripts, Telegram (D-073). */
+    private val retriever: ContextRetriever = ContextRetriever.Empty,
 ) {
     data class Stats(val promptTokens: Int, val completionTokens: Int)
 
@@ -66,14 +68,7 @@ class ChatEngine(
 
         val request = PromptRequest(
             system = systemPrompt(conversation),
-            blocks = coreCards.map { card ->
-                ContextBlock(
-                    id = card.id,
-                    sourceLabel = "${card.kind.lowercase()}:${card.title}",
-                    text = card.body.ifBlank { card.title },
-                    trust = TrustLabel.OBSERVED,
-                )
-            },
+            blocks = buildContext(coreCards, userText),
             history = history.map {
                 Turn(
                     role = if (it.role == "user") Turn.Role.USER else Turn.Role.ASSISTANT,
@@ -85,6 +80,33 @@ class ChatEngine(
             template = runCatching { ChatTemplate.valueOf(entry.template) }.getOrDefault(ChatTemplate.CHATML),
         )
         engine.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
+    }
+
+    /**
+     * Pinned cards first (they are the user's own instructions), then retrieval over the transcripts
+     * and synced Telegram messages. Everything goes through ContextAssembler, so each block keeps a
+     * `<data id=…>` fence and a source label — an answer that cannot name its source is visibly
+     * unsourced rather than confident (docs/MEMORY_ENGINE.md §5.4).
+     */
+    private fun buildContext(coreCards: List<Card>, query: String): List<ContextBlock> {
+        val pinned = coreCards.map { card ->
+            ContextBlock(
+                id = card.id,
+                sourceLabel = "${card.kind.lowercase()}:${card.title}",
+                text = card.body.ifBlank { card.title },
+                trust = TrustLabel.OBSERVED,
+            )
+        }
+        val retrieved = runCatching { retriever.retrieve(query, limit = 6) }.getOrElse { emptyList() }
+        val extra = retrieved.map { hit ->
+            ContextBlock(
+                id = hit.id,
+                sourceLabel = hit.sourceLabel,
+                text = hit.text,
+                trust = hit.trust,
+            )
+        }
+        return (pinned + extra).distinctBy { it.id }
     }
 
     private fun systemPrompt(conversation: Conversation): String = buildString {
