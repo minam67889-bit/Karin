@@ -55,7 +55,11 @@ jobs:
           export ANDROID_NDK_ROOT="$NDK"
           if [ ! -f ~/td/openssl-out/lib/libcrypto.a ]; then
             cd ~/td/openssl
-            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-apps \
+            # OpenSSL 3.0 has no "no-apps" option (it arrived later); only the libraries are built
+            # via the build_libs target, so the apps are never compiled anyway. Passing an unknown
+            # option makes Configure exit non-zero — that was the failure in runs 48520232359 and
+            # earlier, not the cross-compilation itself (KI-24).
+            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-docs \
               --prefix="$HOME/td/openssl-out" --openssldir="$HOME/td/openssl-out/ssl"
             make -j"$(nproc)" build_libs
             make install_dev
@@ -117,7 +121,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -x
-          tail -c 60000 "$HOME/build.log" > /tmp/tdlib.log 2>/dev/null || true
+          tail -c 120000 "$HOME/build.log" > /tmp/tdlib.log 2>/dev/null || true
+          # ci-logs is the only diagnostics channel that reaches the development environment.
+          mkdir -p ci-logs && cp /tmp/tdlib.log ci-logs/tdlib.log
+          ( cd ci-logs && git init -q . && git checkout -q -b ci-logs \
+            && git add -A \
+            && git -c user.name=ci -c user.email=ci@karin.local commit -q -m "tdlib log $GITHUB_RUN_ID" \
+            && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs ) || true
           if [ ! -s /tmp/tdlib.log ]; then
             echo "no build log captured; steps that failed before tee ran" > /tmp/tdlib.log
           fi
