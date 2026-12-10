@@ -180,7 +180,9 @@ class CaptureService : Service() {
         const val ACTION_STOP = "app.karin.action.CAPTURE_STOP"
         private const val CHANNEL_ID = "capture"
         private const val NOTIF_ID = 41_001
-        private const val DEFAULT_RETENTION_MS = 24 * 60 * 60 * 1000L
+        // Seven days, not one: if whisper has no model or the phone was in a drawer, a 24-hour rule
+        // would delete speech nobody ever read. Expired audio leaves a visible gap in the record.
+        private const val DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000L
         private const val FIRST_TRANSCRIBE_DELAY_MS = 90_000L
         private const val TRANSCRIBE_INTERVAL_MS = 10 * 60 * 1000L
 

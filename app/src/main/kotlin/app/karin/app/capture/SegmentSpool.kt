@@ -25,6 +25,11 @@ data class SegmentRecord(
     val createdAt: Double = 0.0,
     val transcribed: Boolean = false,
     val language: String? = null,    // per segment, null = mixed (D-062)
+    /**
+     * The audio was deleted by retention before anything transcribed it. The record stays so the gap
+     * is visible — a silent disappearance would look like the recorder never heard anything.
+     */
+    val audioExpired: Boolean = false,
 )
 
 /**
@@ -92,7 +97,8 @@ class SegmentSpool(
         return true
     }
 
-    fun pendingTranscription(): List<SegmentRecord> = list().filter { !it.transcribed }
+    /** Segments that still have audio and no text; expired ones cannot be transcribed any more. */
+    fun pendingTranscription(): List<SegmentRecord> = list().filter { !it.transcribed && !it.audioExpired }
 
     /** Deletes the audio and the record together — a record without its PCM is a lie in the list. */
     fun delete(id: String) {
@@ -105,17 +111,25 @@ class SegmentSpool(
      * the PCM is deleted immediately (the transcript is the memory, the audio was the evidence).
      */
     fun purge(nowMs: Long, keepMs: Long): Int {
+        val all = list()
         var removed = 0
-        for (record in list()) {
+        val kept = all.mapNotNull { record ->
             val expired = nowMs - record.startMs > keepMs
-            if (record.transcribed || expired) {
-                File(audioDir, "${record.id}.pcm").delete()
-                removed++
+            when {
+                record.transcribed -> {
+                    File(audioDir, "${record.id}.pcm").delete()
+                    removed++
+                    null                                   // the text is all that matters now
+                }
+                expired && !record.audioExpired -> {
+                    File(audioDir, "${record.id}.pcm").delete()
+                    removed++
+                    record.copy(audioExpired = true)       // keep the gap, drop the bytes
+                }
+                else -> record
             }
         }
-        if (removed > 0) {
-            store.write(index, serializer, list().filterNot { it.transcribed || nowMs - it.startMs > keepMs })
-        }
+        if (removed > 0) store.write(index, serializer, kept)
         return removed
     }
 

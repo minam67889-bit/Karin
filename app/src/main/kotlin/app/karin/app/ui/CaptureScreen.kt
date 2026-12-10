@@ -158,7 +158,7 @@ private fun SegmentRow(record: SegmentRecord, onDelete: () -> Unit) {
         val seconds = (record.startMs % 60_000) / 1000
         KeyValue("At", "+${minutes}m ${seconds}s of the session")
         KeyValue("Peak", "${record.peakDb.toInt()} dBFS")
-        KeyValue("Size", "${record.bytes / 1024} KB")
+        KeyValue("Size", if (record.audioExpired) "audio expired before transcription" else "${record.bytes / 1024} KB")
         TextButton(onClick = onDelete) { Text("Delete") }
     }
 }
