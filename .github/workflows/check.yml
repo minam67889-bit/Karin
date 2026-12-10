@@ -28,6 +28,25 @@ jobs:
       - name: Documentation integrity
         run: python3 scripts/check-docs.py
 
+  # The JNI bridges are C++ and the compile job is Kotlin-only, so a wrong signature would survive
+  # until an opt-in APK build. This job compiles them against the exact upstream headers of the
+  # pinned whisper.cpp and TDLib commits (D-075).
+  native-headers:
+    name: JNI compiles against pinned headers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache upstream headers
+        uses: actions/cache@v4
+        with:
+          path: build/jni-headers
+          key: jni-headers-${{ hashFiles('scripts/check-jni.sh') }}
+      - name: Compile JNI bridges
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/check-jni.sh
+
   compile:
     name: Compile + unit tests
     runs-on: ubuntu-24.04

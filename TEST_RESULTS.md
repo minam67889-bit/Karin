@@ -139,3 +139,19 @@ against the real API*; it does not prove a token ever comes out of it. TR-41 sta
 2. "The APK builds" is not "the feature works": every feature row above needs its own executed test
    on the device before its milestone can be marked COMPLETED.
 3. When a test fails, it gets fixed or the claim it supported is withdrawn — never deleted.
+
+## Static verification of the JNI bridges (no device, no NDK)
+
+`scripts/check-jni.sh` was executed in the development environment against the headers of the pinned
+upstream commits (whisper.cpp `96ec4d9823e9d0211944172da35f9f29134af990`, TDLib `v1.8.71`) with
+`g++-13 -std=c++17 -fsyntax-only -Wall -Wextra`:
+
+| Translation unit | `KARIN_*_REAL=1` (real path) | `KARIN_*_REAL=0` (stub path) |
+|---|---|---|
+| `engine-speech/src/main/cpp/whisper_jni.cpp` | ok, no warnings | ok |
+| `app/src/main/cpp/td_json_jni.cpp` | ok, no warnings | ok |
+
+What this proves: the `whisper_full_params` fields used (`strategy`, `n_threads`, `language`,
+`initial_prompt`, `no_context`, `print_*`, `single_segment`) and the `whisper_full_*` accessors exist
+with the types the code assumes, and the `td_json_client_*` signatures match.
+What it does **not** prove: linking, model loading, transcription quality. Those need the APK job.

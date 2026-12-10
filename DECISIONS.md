@@ -416,3 +416,20 @@ fence. Pinned cards always come first; they are the owner's own instructions.
 **Consequences.** An answer that cites nothing is visibly unsourced. Ranking is explainable (term
 overlap + recency), which matters when a wrong answer must be traced. Embeddings replace the scorer
 later, behind the same `ContextRetriever` interface; `ContextAssembler` needs no change for that.
+
+## D-075 — The JNI bridges are compiled against the real upstream headers in the fast check job
+
+**Problem.** `check.yml` compiles Kotlin. The two JNI bridges (`whisper_jni.cpp`,
+`td_json_jni.cpp`) are C++ that only ever runs behind `-Pkarin.native`, i.e. in an opt-in APK build.
+A wrong struct field or a renamed C API would therefore compile green for days and then fail in a
+release — exactly the failure mode that makes a "working" claim worthless.
+
+**Decision.** `scripts/check-jni.sh` fetches the headers of the *pinned* commits (`whisper.cpp`
+`96ec4d98…`, TDLib `v1.8.71`), plus a minimal `jni.h` stub, and compiles both bridges twice: once
+with `KARIN_*_REAL=1` (the real path) and once with `=0` (the stub path). It runs as its own job on
+every push, with the headers cached.
+
+**Consequences.** A C API change or a typo in a JNI signature now fails the 90-second job. The check is
+*syntax and types only* — it proves the C++ and the header agree, not that the archive links or that
+the model loads; those remain APK-job evidence. Verified locally: all four configurations clean under
+`-Wall -Wextra`.
