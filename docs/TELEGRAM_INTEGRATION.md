@@ -169,3 +169,24 @@ Rationale: media ingestion would multiply storage and give the memory engine lit
 5. **Isolation**: assert no `TdApi` type escapes `:sync-telegram` (arch unit test).
 6. **Wipe**: logout → `files/tdlib` empty, derived rows gone, sentinel scan clean.
 7. **Encryption**: open TDLib DB file with a hex editor; assert no plaintext message body (this test *fails loudly* if the encryption question is answered badly).
+
+## 9. Build status and what is still unproven (2026-12)
+
+`libtdjson.so` is real and reproducible: `.github/workflows/tdlib.yml` builds TDLib **v1.8.71** for
+`arm64-v8a` (API 31, NDK 27, OpenSSL 3.0.15 static, `tdjson` target only) and publishes
+`tdlib-arm64.tar.gz` to the `tdlib-arm64` release. `build.yml` restores it, links it through
+`app/src/main/cpp/CMakeLists.txt` and copies it into `jniLibs` explicitly.
+
+Four failures had to be fixed to get there, each of which had been reported as "the cross-compile":
+
+| Failure | Real cause |
+|---|---|
+| `Unsupported options: no-apps`, then `no-docs` | OpenSSL 3.0 rejects any option it does not document; the options did not exist. `build_libs` already skips apps and docs. |
+| `$ANDROID_NDK_ROOT=… is invalid` | No NDK at that path on the runner; OpenSSL reports a missing NDK that way. |
+| `Unknown arguments specified … "hwaddress" IN_LIST "ANDROID_SANITIZE"` | The NDK's `flags.cmake` uses `IN_LIST` without setting CMP0057, and toolchain files have their own policy scope. |
+| `no such file or directory: …/tdutils/generate/auto/mime_type_to_extension.cpp` | TDLib generates C++ with a **host** tool; generation must run before the Android configure (`-DTD_GENERATE_SOURCE_FILES=ON`). |
+
+Unproven at runtime (needs a device): the authorization handshake against the real API pair, the
+`td/db` directory layout inside app-private storage, and whether the sync pacing keeps a large account
+inside Telegram's flood limits. The JNI signatures themselves *are* verified on every push by
+`scripts/check-jni.sh` against the same header the build links (D-075).

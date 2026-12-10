@@ -47,6 +47,7 @@ class TelegramEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var client: TdClient? = null
     private var authJob: Job? = null
+    private var autoSynced = false
 
     private val _auth = MutableStateFlow(AuthState(step = AuthStep.NEED_PARAMETERS))
     val auth: StateFlow<AuthState> = _auth.asStateFlow()
@@ -107,6 +108,16 @@ class TelegramEngine(
                     AuthStep.READY -> {
                         log("logged in")
                         _busy.value = false
+                        // First sync without being asked: a login that produces an empty screen looks
+                        // broken even when it succeeded. Guarded so a re-emitted state cannot stack
+                        // two syncs.
+                        if (!autoSynced) {
+                            autoSynced = true
+                            scope.launch {
+                                val added = sync()
+                                log("initial sync: $added message(s)")
+                            }
+                        }
                     }
                     AuthStep.CLOSED -> log("TDLib closed the session")
                     else -> log("waiting for: ${_auth.value.prompt ?: _auth.value.step.name.lowercase()}")
