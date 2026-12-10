@@ -85,16 +85,12 @@ jobs:
         run: |
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 4 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
-          # Offline first: the dependency cache is warm from the test step and going back to the
-          # network is what triggers Maven Central's 429 (KI-16). But AGP resolves lint-gradle at
-          # configuration time, and that artifact is not always cached — so fall back to an online
-          # attempt instead of silently losing the whole native build.
-          if retry gradle :engine-llm:assembleDebug -Pkarin.native=true --offline --no-daemon --stacktrace 2>&1 | tee native.log; then
-            :
-          else
-            echo "::warning::offline native build failed, retrying online"
-            retry gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee -a native.log
-          fi
+          # No --offline: AGP resolves lint-gradle at configuration time, and on a cold cache that
+          # artifact is simply absent — which failed every native build for hours (KI-24). No
+          # configuration cache either: AGP's LintTool is not serialisable for
+          # :engine-llm:extractDebugAnnotations, which fails the same task a second way.
+          retry gradle :engine-llm:assembleDebug -Pkarin.native=true \
+            --no-daemon --no-configuration-cache --stacktrace 2>&1 | tee native.log
           # CMake STATUS messages do not reach the Gradle log, so assert on the artefacts instead:
           # the real path links llama/ggml as shared libraries, the stub links nothing.
           if grep -q "karin_llm: llama.cpp not found" native.log; then echo "::error::CMake fell back to the stub"; exit 1; fi
