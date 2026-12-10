@@ -98,26 +98,6 @@ jobs:
           grep -q "libllama.so" /tmp/libs.txt || { echo "::error::libllama.so missing — stub was built instead of llama.cpp"; exit 1; }
           echo "native engine linked against llama.cpp"
 
-      # Stub libraries are the silent failure mode: the APK installs, the tab opens, nothing works.
-      # These assertions turn that into a red build (KI-28, KI-31).
-      - name: Assert the native libraries are real
-        run: |
-          set -euo pipefail
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -i "lib/arm64-v8a/" > apk-libs.txt || true
-          cat apk-libs.txt
-          check_size() { # file minimum_bytes label
-            local size
-            size=$(awk -v f="$1" '$4==f {print $1}' apk-libs.txt)
-            [ -n "$size" ] || { echo "::error::$1 is missing from the APK"; return 1; }
-            [ "$size" -ge "$2" ] || { echo "::error::$1 is $size bytes, expected >= $2 (this is the stub: $3)"; return 1; }
-            echo "ok $1 = $size bytes"
-          }
-          status=0
-          check_size lib/arm64-v8a/libllama.so        5000000 "llama.cpp was not fetched" || status=1
-          check_size lib/arm64-v8a/libkarin_whisper.so 200000 "whisper.cpp was not found by engine-speech/CMakeLists" || status=1
-          check_size lib/arm64-v8a/libkarin_tdjson.so   20000 "libtdjson.so was not found by app/CMakeLists" || status=1
-          exit $status
-
       - name: Report native build
         if: always() && steps.native_build.outcome != ''
         continue-on-error: true
@@ -168,6 +148,27 @@ jobs:
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
           retry gradle :app:assembleDebug :app:assembleRelease -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --no-daemon --stacktrace 2>&1 | tee apk.log
+
+      # Stub libraries are the silent failure mode: the APK installs, the tab opens, nothing works.
+      # These assertions turn that into a red build (KI-28, KI-31).
+      - name: Assert the native libraries are real
+        if: steps.apk.outcome == 'success'
+        run: |
+          set -euo pipefail
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -i "lib/arm64-v8a/" > apk-libs.txt || true
+          cat apk-libs.txt
+          check_size() { # file minimum_bytes label
+            local size
+            size=$(awk -v f="$1" '$4==f {print $1}' apk-libs.txt)
+            [ -n "$size" ] || { echo "::error::$1 is missing from the APK"; return 1; }
+            [ "$size" -ge "$2" ] || { echo "::error::$1 is $size bytes, expected >= $2 (this is the stub: $3)"; return 1; }
+            echo "ok $1 = $size bytes"
+          }
+          status=0
+          check_size lib/arm64-v8a/libllama.so        5000000 "llama.cpp was not fetched" || status=1
+          check_size lib/arm64-v8a/libkarin_whisper.so 200000 "whisper.cpp was not found by engine-speech/CMakeLists" || status=1
+          check_size lib/arm64-v8a/libkarin_tdjson.so   20000 "libtdjson.so was not found by app/CMakeLists" || status=1
+          exit $status
 
       # Signing must be proved, not assumed: an unsigned "release" APK would be useless for updates
       # and would only be discovered when the next install refuses to upgrade (D-071).

@@ -10,6 +10,10 @@ if(EXISTS "${WHISPER_DIR}/CMakeLists.txt")
     set(WHISPER_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_SERVER    OFF CACHE BOOL "" FORCE)
+    # Static on purpose: whisper.cpp bundles its own ggml, and a shared libggml.so from this module
+    # would collide in the APK with the one llama.cpp already ships, as would a second libomp.so.
+    set(BUILD_SHARED_LIBS       OFF CACHE BOOL "" FORCE)
+    set(GGML_OPENMP             OFF CACHE BOOL "" FORCE)
     add_subdirectory("${WHISPER_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/whisper.cpp")
 
     add_library(karin_whisper SHARED whisper_jni.cpp)
