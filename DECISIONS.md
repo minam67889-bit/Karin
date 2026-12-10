@@ -492,3 +492,49 @@ unsigned APK a release: the asset is renamed `-release-UNSIGNED.apk`, the run su
 **The rule that remains.** The key leaves this repository only as a secret, and the owner keeps three
 copies off-machine (password manager, USB, paper). Losing it is not a build problem; it is the end of
 updates for every installed copy.
+
+## D-080 — The model reads only the chats the owner picked, and history is fetched on demand
+
+**Problem.** The first Telegram implementation synced every chat it could see and let all of it into
+retrieval. That is backwards for a personal assistant: a group of memes or a news channel is not
+evidence about the owner, and a 4k-token prompt filled with it is worse than an empty one. It also
+invited flood-waits, because the only interaction available was "sync everything".
+
+**Decision.** Telegram is browsed, then chosen:
+
+1. **Chat list first** — `refreshChatList()` asks TDLib for conversations and stores *titles only*
+   (one `getChat` per unknown id, cached forever after). No messages.
+2. **Selection is explicit** — each chat has a checkbox; `telegram_selection.json` records the chosen
+   ids. `SessionRetriever` ignores messages from any other chat, so nothing unselected can reach a
+   prompt or the search box.
+3. **Fetching is per chat and on demand** — the chat view has "Fetch newest" and "Load older", which
+   call `getChatHistory` for that one conversation. Nothing is pulled in the background.
+4. **Stored ≠ remembered** — messages stay in the encrypted store so they are searchable *if* chosen,
+   and `FLOOD_WAIT_N` is respected per chat rather than by a global loop.
+
+**Consequences.** An empty Chat tab is now a *choice*, not a bug: the Memory tab says how many chats
+are in memory, and the Telegram tab says "select at least one chat" instead of quietly syncing
+everything. Automatic background sync can come back later as an explicit per-chat option.
+
+## D-081 — Models are one screen, three kinds, and a URL is a valid way to obtain them
+
+**Problem.** The app shipped with a file picker and a sentence in a docs file. Which of the three
+model kinds a `.gguf` was, where it should come from, and why a file "imported successfully" still did
+nothing, were all invisible. That is not a feature gap, it is a usability defect: the owner could not
+start.
+
+**Decision.** A **Models** tab with one card per kind:
+
+| Kind | File | Role |
+|---|---|---|
+| chat | `.gguf` (multilingual) | answers questions |
+| speech | whisper `ggml-*.bin` (never `.en`) | turns recordings into text |
+| embedding | `.gguf` (bge / e5 / nomic …) | makes search cross fa/en |
+
+Each card states what the file is for, names concrete files and where they live, offers **Import**
+(SAF picker, real display name) and **Download** (paste an `https://` link), and shows the active
+file with use/delete. The kind is guessed from the file name — an embedding family name or not — and
+the guess is overridable, because a wrong kind fails deep inside native code with no useful message.
+
+Downloads write `.part` and rename only when the byte count matches `Content-Length`; a partial file
+can therefore never be registered as a model. Only `https://` is accepted.

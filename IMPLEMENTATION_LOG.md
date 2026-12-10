@@ -406,3 +406,13 @@ tests and the app compiled).
 The build asserts each of these sizes, so a stub cannot ship silently (KI-28, KI-31). What is **not**
 yet true: the release APK is unsigned (KI-32) — the debug APK is installable today, the release one must
 not be installed until the secret holds the real keystore.
+
+## M1.22 — Telegram became browsable; models became visible
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Chat list | `TelegramEngine.refreshChatList()` stores titles/kinds via `getChat`, no messages; `TelegramStore.saveChats` merges them with cached counts. | `check.yml` green (`48576946165`). |
+| Selection | `TelegramStore.selectedChats()` + `setSelected`; the list has checkboxes and "Sync chosen"; `SessionRetriever` returns no Telegram hits at all when nothing is selected (D-080). | Compile + unit tests. |
+| Chat view | Open a chat, filter inside it, "Fetch newest" / "Load older" call `getChatHistory` for that chat only, with `FLOOD_WAIT_N` honoured. | Compile + unit tests. |
+| Models tab | `ModelsScreen` + `ModelsController` + `ModelDownloader`: three kinds, import or https download, active file per kind, kind overridable (D-081). | Compile + unit tests; runtime needs a device. |
+| Tabs | Chat · Memory · Record · Telegram · Models · Status, with Memory linking to Models when there is no speech yet. | UI code review. |
