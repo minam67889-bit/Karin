@@ -38,11 +38,11 @@ class TelegramController(
     var messages by mutableStateOf(store.messages().size)
         private set
 
-    fun setApiId(value: String) { apiId = value.filter { it.isDigit() }.take(10) }
-    fun setApiHash(value: String) { apiHash = value.trim() }
-    fun setPhone(value: String) { phone = value.trim() }
-    fun setCode(value: String) { code = value.trim() }
-    fun setPassword(value: String) { password = value }
+    fun onApiId(value: String) { apiId = value.filter { it.isDigit() }.take(10) }
+    fun onApiHash(value: String) { apiHash = value.trim() }
+    fun onPhone(value: String) { phone = value.trim() }
+    fun onCode(value: String) { code = value.trim() }
+    fun onPassword(value: String) { password = value }
 
     val supported: Boolean get() = engine.available
     val step: AuthStep get() = engine.auth.value.step

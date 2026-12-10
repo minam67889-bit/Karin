@@ -52,14 +52,14 @@ fun TelegramScreen(controller: TelegramController) {
             Hint("From my.telegram.org → API development tools. Stored encrypted on this phone, never in the APK.")
             OutlinedTextField(
                 value = controller.apiId,
-                onValueChange = controller::setApiId,
+                onValueChange = controller::onApiId,
                 label = { Text("api_id") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = controller.apiHash,
-                onValueChange = controller::setApiHash,
+                onValueChange = controller::onApiHash,
                 label = { Text("api_hash") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
@@ -77,7 +77,7 @@ fun TelegramScreen(controller: TelegramController) {
                 Hint(auth.prompt ?: "")
                 OutlinedTextField(
                     value = controller.phone,
-                    onValueChange = controller::setPhone,
+                    onValueChange = controller::onPhone,
                     label = { Text("+98…") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -90,7 +90,7 @@ fun TelegramScreen(controller: TelegramController) {
                 Hint(auth.prompt ?: "")
                 OutlinedTextField(
                     value = controller.code,
-                    onValueChange = controller::setCode,
+                    onValueChange = controller::onCode,
                     label = { Text("code") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -103,7 +103,7 @@ fun TelegramScreen(controller: TelegramController) {
                 Hint(auth.prompt ?: "")
                 OutlinedTextField(
                     value = controller.password,
-                    onValueChange = controller::setPassword,
+                    onValueChange = controller::onPassword,
                     label = { Text("password") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
