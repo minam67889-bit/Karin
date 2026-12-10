@@ -465,3 +465,30 @@ capture session stops. The work is unique (`KEEP`), so re-enqueueing after every
 produce text (the key lives in the Keystore), and the worker returns `retry`, not a fake success. The
 worker is also the place where the semantic index is brought up to date, because that is the other
 thing that falls behind when nobody opens the app.
+
+## D-079 — The release key was regenerated, and an unsigned release APK is now labelled as such
+
+**Why regenerated.** `signing/karin-release.p12` (D-071) disappeared when the development environment
+was rebuilt: the folder is git-ignored by design, so it has no other copy. No signed APK had ever been
+produced with it — the only release asset published so far is `-release-UNSIGNED.apk` — so no installed
+application depends on that certificate and replacing it costs nothing today. It would cost everything
+tomorrow.
+
+**What exists now.** A fresh PKCS#12 (RSA 4096, `CN=Karin Personal, O=Karin, C=IR`, valid until
+2056-12-02, alias `karin`, 44-character random password), a local `keystore.properties`, and
+`signing/SIGNING_KEY.txt`: one base64 line holding the keystore **and** its passwords, which is exactly
+the shape `SIGNING_KEY` accepts.
+
+**Why one secret and not four.** A secret that is set once and forgotten is safer than four that can
+drift apart: a missing password secret produces an APK that fails to sign *silently*, and the failure is
+only noticed at install time. Individual secrets are still honoured when present, so rotating one is
+possible.
+
+**Unsigned is now a visible outcome, not a silent one (KI-32).** The build asserts nothing about a
+missing key (a person without the secret must still be able to build), but it *does* refuse to call an
+unsigned APK a release: the asset is renamed `-release-UNSIGNED.apk`, the run summary says
+"❌ The release APK is UNSIGNED" with the reason, and the step raises an error annotation.
+
+**The rule that remains.** The key leaves this repository only as a secret, and the owner keeps three
+copies off-machine (password manager, USB, paper). Losing it is not a build problem; it is the end of
+updates for every installed copy.

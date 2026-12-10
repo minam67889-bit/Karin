@@ -210,6 +210,22 @@ jobs:
             [ -n "$APKSIGNER" ] && [ -n "$DEBUG_APK" ] && "$APKSIGNER" verify --print-certs "$DEBUG_APK"
           } >> signing-report.txt 2>&1
           cat signing-report.txt
+          # An unsigned release APK is not a release: Android refuses updates signed by another key,
+          # so a person who installs one can never upgrade. Say it in the run summary, loudly, and in
+          # a way a machine can check (KI-32).
+          if grep -q "DOES NOT VERIFY" signing-report.txt; then
+            {
+              echo "### ❌ The release APK is UNSIGNED"
+              echo ""
+              echo "SIGNING_KEY is set (${#SIGNING_KEY} characters) but it did not yield a usable keystore."
+              echo "The value must be the single line from \`signing/SIGNING_KEY.txt\` (base64 of a JSON blob)."
+              echo "Installing this APK means every future update is refused with INSTALL_FAILED_UPDATE_INCOMPATIBLE."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Unsigned release APK::SIGNING_KEY did not produce a usable keystore (${#SIGNING_KEY} chars). Do not install the release APK."
+          else
+            echo "### ✅ The release APK is signed" >> "$GITHUB_STEP_SUMMARY"
+            grep -E "certificate DN|Verified using v[23] scheme" signing-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+          fi
           mkdir -p ci-logs && cp signing-report.txt signing-shape.txt apk-libs.txt ci-logs/ 2>/dev/null || cp signing-report.txt ci-logs/
           ( cd ci-logs && git init -q . 2>/dev/null; git add -A; git -c user.name=ci -c user.email=ci@karin.local commit -q -m "signing report $GITHUB_RUN_ID" || true
             git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs ) || true

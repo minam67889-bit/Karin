@@ -1,0 +1,32 @@
+# Release signing — current state
+
+**The key is not in git.** `karin-release.p12` and `SIGNING_KEY.txt` in this folder are git-ignored,
+and they do not survive a fresh checkout or a rebuilt development environment. They were regenerated
+on 2026-12-09 (previous copies were lost when the workspace was reset — no signed APK had ever been
+produced with them, so nothing installed depends on the old certificate).
+
+| File | What it is | In git |
+|---|---|---|
+| `karin-release.p12` | PKCS#12, RSA 4096, `CN=Karin Personal, O=Karin, C=IR`, valid to 2056-12-02, alias `karin` | no |
+| `keystore.properties` | the same passwords/filename, for local `gradle :app:assembleRelease` | no |
+| `SIGNING_KEY.txt` | one line: base64 of `{"keystore": …, "storePassword": …, "keyPassword": …, "alias": "karin"}` — exactly what the `SIGNING_KEY` Actions secret must contain | no |
+| `keystore.sha256` | sha256 of the `.p12`, so any future copy can be checked | no |
+
+## The one action only the owner can take
+
+Copy the whole line from `SIGNING_KEY.txt` into the repository secret `SIGNING_KEY`:
+
+```bash
+cat signing/SIGNING_KEY.txt | gh secret set SIGNING_KEY     # on a machine with the file
+```
+
+A 51-character secret cannot be a keystore (a PKCS#12 is ~4 KB → ~5.7 KB base64, and this blob is
+~7.8 KB). The build proves whether it worked: `signing-report.txt` on the `ci-logs` branch and the run
+summary show the certificate and `Verified using v2/v3 scheme`. An unsigned release APK is labelled
+`-release-UNSIGNED.apk` on purpose (KI-32).
+
+## Backups — three copies, none of them this folder
+
+1. Password manager attachment, 2. USB stick, 3. a printed QR/paper. Without the `.p12` and its
+passwords, an installed Karin can never be updated; the only exit is uninstall, which destroys the
+encrypted database.

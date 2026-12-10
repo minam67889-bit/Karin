@@ -392,3 +392,17 @@ tests and the app compiled).
 | Model kinds | `ModelKind.EMBED`, `ModelManager.promoteToEmbed`, `activeEmbed()`; Status tab can mark a file as the search model and index existing speech. | Compile job; UI text states that a chat model cannot be used for search. |
 | Scheduling | `TranscriptionWorker` (periodic 6 h, battery-not-low, unique) + one-off run when capture stops; also refreshes the semantic index. | Compile job; dependency `androidx.work:work-runtime-ktx:2.9.1`. |
 | Signing | `SIGNING_KEY` accepted as PKCS#12 base64, JSON blob (keystore + passwords) or properties; `assembleRelease` added to the APK job; `apksigner verify` report published to `ci-logs`. | Workflow validated; report appears as `signing-report.txt`. |
+
+## M1.21 — What the published APK actually contains (run 48554563514, `0370e6a`)
+
+| Library in `lib/arm64-v8a/` | Size | Meaning |
+|---|---|---|
+| `libkarin_whisper.so` | 5,391,448 | whisper.cpp JNI bridge — speech recognition is real in the APK |
+| `libkarin_tdjson.so` | 317,192 | TDLib JNI bridge, linked against the prebuilt (was 4,528 B, the stub) |
+| `libtdjson.so` | 32,416,864 | TDLib v1.8.71 itself |
+| `libllama.so` + `libggml*.so` + `libomp.so` | 12,799,080 + 2,065,880 + 961,440 | llama.cpp chat engine |
+| `libkarin_llm.so` | 50,216 | chat JNI bridge (now also hosts the embedding bridge) |
+
+The build asserts each of these sizes, so a stub cannot ship silently (KI-28, KI-31). What is **not**
+yet true: the release APK is unsigned (KI-32) — the debug APK is installable today, the release one must
+not be installed until the secret holds the real keystore.
