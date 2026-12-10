@@ -9,6 +9,12 @@ on:
     paths:
       - '.github/workflows/tdlib.yml'
 
+# Without contents:write the build log cannot reach the branch, and without issues:write the
+# diagnostics comment never appears — which is why the first three attempts were invisible.
+permissions:
+  contents: write
+  issues: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
