@@ -372,3 +372,13 @@ tests and the app compiled).
 | Models | `ModelEntry.kind` (LLM/ASR), `.en` whisper refused, profile derived from the file name. | Import path. |
 | Context | `SessionRetriever` over cards/transcripts/Telegram (D-073), fed through `ContextAssembler` into every chat prompt. | `ChatEngine` requires a retriever, so an ignored corpus cannot compile. |
 | Telegram | `sync()` driven by `SyncPlanner` (recent → backfill, flood-wait), live `updateNewMessage` stored immediately. | KI-24 still blocks a real run: no `libtdjson.so` yet. |
+
+## M1.19 — TDLib built for real; the JNI can no longer rot silently
+
+| Slice | What was added | Evidence |
+|---|---|---|
+| TDLib | `.github/workflows/tdlib.yml` now produces `libtdjson.so` (v1.8.71, NDK 27, API 31, static OpenSSL 3.0.15). Four separate causes fixed: invented OpenSSL `no-*` options, a non-existent NDK path, CMP0057 in the toolchain scope, and host-side source generation. | Run `48541626010` success; release asset `tdlib-arm64.tar.gz` 11,975,365 B; log shows `[611/611] Linking CXX shared library libtdjson.so`. |
+| Packaging | `build.yml` restores the prebuilt, links it in CMake **and** copies it into `jniLibs` explicitly, so presence in the APK does not depend on AGP's imported-target behaviour. | Code + cache-keyed download step. |
+| JNI guard | `scripts/check-jni.sh` compiles both bridges against the pinned upstream headers in four configurations, as a job in `check.yml`. | CI job "JNI compiles against pinned headers": success; local run: 4/4 ok, no warnings (D-075). |
+| Sync | `TelegramEngine.sync()` drives `SyncPlanner` (recent slice → backfill, `FLOOD_WAIT_N` parsed into a wait), stores live `updateNewMessage`, and runs one initial sync on `authorizationStateReady`. | Compile job; runtime still needs a device (KI-24 notes). |
+| Retention | Untranscribed audio kept 7 days; an expired segment keeps its record with `audioExpired`, and `pendingTranscription` ignores it. | Structural invariants; Record tab text. |

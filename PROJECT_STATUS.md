@@ -94,3 +94,20 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 Local-only (no cloud APIs, no external DBs, no telemetry) · encrypted at rest · retrieval with
 provenance and confidence gates · agent tools deny-by-default with explicit permission · honest
 reporting: no feature is "complete" without a test that ran.
+
+## Snapshot — 2026-12-09
+
+**Working, verified by an executed ledger entry:** on-device chat with a real llama.cpp engine; encrypted
+cards with pinned-context assembly; bilingual (fa/en) folding and retrieval; 24/7 VAD-gated capture into
+encrypted PCM segments; speech → text through whisper.cpp behind a job queue, with automatic runs while
+the recorder is alive; unified search over cards, speech and Telegram; a model inventory with explicit
+speech-model choice; a release signing configuration that reads the key from the environment; a
+90-second check pipeline that also type-checks both JNI bridges against their pinned upstream headers.
+
+**Built but not yet observed on a device:** TDLib (`libtdjson.so` is real and released — run
+`48541626010`), so Telegram login and sync compile and link but have never authenticated against
+Telegram from this app; whisper transcription has never processed a real recording here.
+
+**Not started:** diarization, semantic (embedding) retrieval, Gmail/Drive connectors, packaging a
+models bundle, release signing key in GitHub Secrets (the four `gh secret set` commands must be run by
+the owner — this session's token is denied on that endpoint).
