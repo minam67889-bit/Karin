@@ -175,17 +175,21 @@ jobs:
       # Native compilation runs inside the same job on purpose: a second job re-resolves the
       # whole plugin classpath and Maven Central answers HTTP 429 to this runner range.
       - name: Install NDK + CMake (native only)
+        id: ndk
+        continue-on-error: true
         if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Fetch pinned llama.cpp + hnswlib
+        id: fetch
+        continue-on-error: true
         if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
         run: ./scripts/fetch-native.sh
 
       - name: Build engine-llm against real llama.cpp
         id: native_build
-        if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
+        if: steps.ndk.outcome == 'success' && steps.fetch.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
