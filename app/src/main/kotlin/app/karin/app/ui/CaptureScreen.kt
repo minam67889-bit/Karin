@@ -206,6 +206,9 @@ fun CaptureScreen(controller: CaptureController) {
                     }
                     TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
                 }
+                TextButton(onClick = { controller.logSnapshot() }) {
+                    Text("Write these numbers to the log (Status → Diagnostic log)")
+                }
                 Hint(
                     "“Test model load” only opens the file — it converts nothing. Converting is the button at " +
                         "the top of this tab; loading taking a few hundred milliseconds is normal for a small " +

@@ -62,8 +62,14 @@ fun KarinRoot(graph: AppGraph) {
                 error = null
                 scope.launch {
                     graph.unlock().fold(
-                        onSuccess = { session = it },
-                        onFailure = { error = it.message ?: "unlock failed" },
+                        onSuccess = {
+                            session = it
+                            app.karin.app.diagnostic.DiagnosticLog.event("SESSION", "unlocked")
+                        },
+                        onFailure = {
+                            app.karin.app.diagnostic.DiagnosticLog.error("SESSION", "unlock failed", it)
+                            error = it.message ?: "unlock failed"
+                        },
                     )
                     unlocking = false
                 }

@@ -87,7 +87,10 @@ class ChatController(
         importProgress = null
         result.fold(
             onSuccess = { refresh(); current = current?.copy(modelId = it.id, template = it.template) },
-            onFailure = { error = "import failed: ${it.message}" },
+            onFailure = {
+                app.karin.app.diagnostic.DiagnosticLog.error("CHAT", "model import failed", it)
+                error = "import failed: ${it.message}"
+            },
         )
     }
 
@@ -117,6 +120,9 @@ class ChatController(
             val load = session.chatEngine.ensureLoaded(entry)
             if (load.isFailure) {
                 busy = false; status = null
+                app.karin.app.diagnostic.DiagnosticLog.error(
+                    "CHAT", "chat model failed to load", load.exceptionOrNull(), "model" to entry.fileName,
+                )
                 error = "engine: ${load.exceptionOrNull()?.message}"
                 return@launch
             }
@@ -163,6 +169,7 @@ class ChatController(
                         }
                     }
             } catch (t: Throwable) {
+                app.karin.app.diagnostic.DiagnosticLog.error("CHAT", "generation failed", t, "model" to entry.fileName)
                 error = "generation: ${t.message}"
             } finally {
                 busy = false

@@ -121,6 +121,35 @@ class CaptureController(
         }
     }
 
+    /**
+     * Writes the numbers on this screen into the diagnostic file (D-088). The owner presses it when
+     * something looks wrong, so the log holds the state at that moment instead of only later events.
+     */
+    fun logSnapshot() {
+        val state = CaptureBus.state.value
+        val progress = session.transcription.state.value
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "SNAPSHOT", "record tab",
+            "service" to (if (state.running) "listening" else "stopped"),
+            "levelDb" to state.levelDb.toInt(),
+            "segmentsRun" to state.segments,
+            "segmentsOnDisk" to segments.size,
+            "pending" to pendingTranscription,
+            "transcripts" to transcriptCount,
+            "model" to speechModel,
+            "phase" to progress.phase,
+            "windows" to progress.windows,
+            "loadMs" to progress.loadMs,
+            "loadFailures" to progress.loadFailures,
+            "freeHeapMb" to progress.freeHeapMb,
+            "error" to progress.error,
+            "autoTranscribe" to settings.autoTranscribe,
+            "language" to settings.language,
+            "minWindowMs" to settings.minWindowMs,
+        )
+        message = "state written to the log"
+    }
+
     /** The hourly queue's last verdict, or a note that it never ran. */
     val workerLastResult: String?
         get() {

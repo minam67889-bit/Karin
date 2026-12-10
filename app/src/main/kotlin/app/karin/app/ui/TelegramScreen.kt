@@ -155,6 +155,7 @@ fun TelegramScreen(controller: TelegramController) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { controller.reloadStored() }) { Text("Re-read stored chats") }
+                TextButton(onClick = { controller.logSnapshot() }) { Text("Write state to log") }
                 TextButton(onClick = { controller.reconnect() }, enabled = controller.supported) {
                     Text("Restart TDLib (keeps the login)")
                 }

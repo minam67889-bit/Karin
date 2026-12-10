@@ -13,6 +13,10 @@ class KarinApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: a file that records what happens, so a failure on the phone can be read
+        // later instead of guessed at (D-088).
+        app.karin.app.diagnostic.DiagnosticLog.init(this)
+        app.karin.app.diagnostic.DiagnosticLog.event("APP", "application created", "version" to "0.1.0-m1")
         graph = AppGraph(this)
         // A schedule survives reboots and app kills; enqueueing it again is a no-op (KEEP).
         runCatching { app.karin.app.capture.TranscriptionWorker.schedule(this) }

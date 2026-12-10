@@ -18,7 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.karin.app.diagnostic.DiagnosticLog
 import app.karin.app.AppGraph
 import app.karin.app.AppSession
 
@@ -35,6 +38,10 @@ fun StatusScreen(
     val embedActive = session.models.activeEmbed()
     val scope = rememberCoroutineScope()
     var indexStatus by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    // Bumped by every button below, so the preview re-reads the file instead of showing a stale copy.
+    var logTick by remember { mutableStateOf(0) }
+    var logFeedback by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -67,6 +74,56 @@ fun StatusScreen(
                         "empty state. Nothing was deleted.",
                 )
             }
+        }
+
+        SectionCard("Diagnostic log (txt)") {
+            KeyValue("File", DiagnosticLog.path())
+            KeyValue("Size", "${DiagnosticLog.sizeBytes() / 1024} KB")
+            KeyValue("Last write", DiagnosticLog.tail(1).lastOrNull()?.take(46) ?: "nothing yet")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    val lines = DiagnosticLog.copyToClipboard(context)
+                    logFeedback = "copied $lines line(s) to the clipboard"
+                    logTick++
+                }) { Text("Copy") }
+                TextButton(onClick = {
+                    logFeedback = DiagnosticLog.saveToDownloads(context).fold(
+                        onSuccess = { "saved to $it" },
+                        onFailure = { "could not save: ${it.message}" },
+                    )
+                    logTick++
+                }) { Text("Save to Downloads") }
+                TextButton(onClick = { logTick++ }) { Text("Refresh") }
+            }
+            TextButton(onClick = {
+                DiagnosticLog.clear()
+                logFeedback = "log cleared"
+                logTick++
+            }) { Text("Clear log") }
+            logFeedback?.let { Hint(it) }
+
+            val preview = remember(logTick) { DiagnosticLog.tail(30) }
+            if (preview.isEmpty()) {
+                Hint("Nothing written yet. The app records startup, unlocks, every model load, every speech pass, every Telegram step and every failure.")
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    preview.forEach { line ->
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (line.contains(" ERROR ")) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            Hint(
+                "One line per event: time, area, what happened, numbers. No phone number, no code, no " +
+                    "transcript text, no message content. It survives a crash and can be copied out in " +
+                    "one tap — that is the file to send when something goes wrong.",
+            )
         }
 
         SectionCard("Models you brought") {

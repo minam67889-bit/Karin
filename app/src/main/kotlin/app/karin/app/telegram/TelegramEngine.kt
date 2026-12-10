@@ -66,7 +66,11 @@ class TelegramEngine(
 
     val available: Boolean get() = TdJson.available
 
-    private fun log(line: String) = _log.update { (it + line).takeLast(60) }
+    private fun log(line: String) {
+        _log.update { (it + line).takeLast(60) }
+        // The same sentence goes to the file, so a failure survives the process (D-088).
+        app.karin.app.diagnostic.DiagnosticLog.event("TELEGRAM", line)
+    }
 
     /**
      * Stops the client and starts it again.

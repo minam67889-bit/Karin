@@ -1,6 +1,7 @@
 package app.karin.app.speech
 
 import app.karin.app.capture.SegmentSpool
+import app.karin.app.diagnostic.DiagnosticLog
 import app.karin.app.model.ModelEntry
 import app.karin.app.model.ModelManager
 import app.karin.engine.speech.WhisperAsrEngine
@@ -98,7 +99,10 @@ class TranscriptionQueue(
      * hourly worker, because a person is waiting in one case and nobody is in the other.
      */
     suspend fun transcribePending(maxWindows: Int = MANUAL_WINDOWS): Progress {
-        if (!gate.tryLock()) return _state.value.copy(message = "already transcribing")
+        if (!gate.tryLock()) {
+            DiagnosticLog.event("SPEECH", "pass skipped, already transcribing")
+            return _state.value.copy(message = "already transcribing")
+        }
         try {
             return transcribeLocked(maxWindows)
         } finally {
@@ -114,6 +118,7 @@ class TranscriptionQueue(
                 "no speech model is set — import a multilingual whisper .bin in Models"
             else "this APK has no whisper native library"
             _state.value = Progress(pending = pendingCount(), phase = "failed", error = why, errorAtMs = System.currentTimeMillis())
+            DiagnosticLog.error("SPEECH", "no usable speech model", null, "reason" to why)
             return _state.value
         }
 
@@ -122,6 +127,13 @@ class TranscriptionQueue(
             _state.value = Progress(pending = 0, phase = "idle", message = "nothing to transcribe", model = asrModel.fileName)
             return _state.value
         }
+
+        DiagnosticLog.event(
+            "SPEECH", "pass start",
+            "windows" to windows.size, "pending" to pendingCount(),
+            "model" to asrModel.fileName, "sizeMb" to asrModel.sizeBytes / (1024 * 1024),
+            "language" to config.language,
+        )
 
         // The load is the expensive, silent part. Say it is happening, and time it.
         _state.value = Progress(
@@ -150,6 +162,11 @@ class TranscriptionQueue(
                 freeHeapMb = freeHeapMb(),
                 message = "model failed to load (attempt $loadFailures of $MAX_LOAD_FAILURES)",
             )
+            DiagnosticLog.event(
+                "SPEECH", "model failed to load", "model" to asrModel.fileName,
+                "error" to error, "failures" to loadFailures, "nextAttemptMin" to (backoffMs(loadFailures) / 60_000),
+                "freeHeapMb" to freeHeapMb(),
+            )
             return _state.value
         }
         val whisper = loaded.getOrThrow()
@@ -161,6 +178,7 @@ class TranscriptionQueue(
             phase = "transcribing",
             message = "transcribing ${windows.size} window(s) with ${asrModel.fileName}",
         )
+        DiagnosticLog.event("SPEECH", "model loaded", "model" to asrModel.fileName, "loadMs" to loadMs, "freeHeapMb" to freeHeapMb())
 
         for (window in windows) store.enqueue(job(window.key))
         val byKey = windows.associateBy { it.key }
@@ -180,6 +198,11 @@ class TranscriptionQueue(
                     )
                     val transcript = result.getOrElse { cause ->
                         errors += (cause.message ?: cause::class.simpleName ?: "whisper failed")
+                        DiagnosticLog.error(
+                            "SPEECH", "window failed",
+                            cause,
+                            "ms" to window.durationMs, "segments" to window.ids.size,
+                        )
                         throw IllegalStateException(cause.message ?: "whisper failed")
                     }
                     val text = transcript.segments.joinToString(" ") { it.text }
@@ -190,6 +213,12 @@ class TranscriptionQueue(
                         error("no speech recognised")
                     }
                     val detected = transcript.language?.takeIf { it != "?" && it.isNotBlank() }
+                    // Never the text itself: the log is a diagnostic, not a transcript.
+                    DiagnosticLog.event(
+                        "SPEECH", "window transcribed",
+                        "ms" to window.durationMs, "chars" to text.length,
+                        "segments" to window.ids.size, "lang" to (detected ?: "?"),
+                    )
                     transcripts.save(
                         TranscriptRecord(
                             segmentId = window.key,
@@ -245,6 +274,11 @@ class TranscriptionQueue(
             },
         )
         _state.value = progress
+        DiagnosticLog.event(
+            "SPEECH", "pass end",
+            "done" to done, "failed" to failed, "pendingLeft" to progress.pending,
+            "loadMs" to loadMs, "message" to progress.message,
+        )
         return progress
     }
 
@@ -261,10 +295,16 @@ class TranscriptionQueue(
         engine = null
         engineModelId = null
 
-        if (!WhisperAsrEngine.supported()) return Result.failure(IllegalStateException("this build has no whisper native library"))
+        if (!WhisperAsrEngine.supported()) {
+            DiagnosticLog.error("SPEECH", "whisper native library missing")
+            return Result.failure(IllegalStateException("this build has no whisper native library"))
+        }
         val file = File(modelsDir, model.fileName)
         if (!file.exists()) return Result.failure(IllegalStateException("${model.fileName} is not in the model folder any more"))
-        if (file.length() < 1_000_000) return Result.failure(IllegalStateException("${model.fileName} is only ${file.length()} bytes — the download did not finish"))
+        if (file.length() < 1_000_000) {
+            DiagnosticLog.error("SPEECH", "model file too small", null, "model" to model.fileName, "bytes" to file.length())
+            return Result.failure(IllegalStateException("${model.fileName} is only ${file.length()} bytes — the download did not finish"))
+        }
 
         val started = System.currentTimeMillis()
         val created = runCatching {
@@ -295,6 +335,7 @@ class TranscriptionQueue(
      * "is whisper even working on this phone?" without waiting for a pass to fail.
      */
     suspend fun probe(): String {
+        DiagnosticLog.event("SPEECH", "probe requested")
         if (!gate.tryLock()) return "already transcribing"
         return try {
             val config = settings.get()
@@ -329,6 +370,11 @@ class TranscriptionQueue(
                 },
             )
             _state.value = progress
+            DiagnosticLog.event(
+                "SPEECH", "probe finished",
+                "ok" to result.isSuccess, "loadMs" to _state.value.loadMs,
+                "message" to progress.message, "error" to progress.error,
+            )
             progress.message ?: "unknown outcome"
         } finally {
             gate.unlock()

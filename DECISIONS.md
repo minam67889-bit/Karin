@@ -644,3 +644,31 @@ expected cost of opening a model file and proves nothing about transcription. Th
   chosen.
 * A pass runs on `AppSession.workScope` (main dispatcher, supervisor): leaving the tab no longer cancels a
   minute-long decode and leaves the audio pending again.
+
+## D-088 — A plain-text log on the phone, because "it broke" has to become a sentence
+
+**Problem.** Every round of this project ended the same way: the owner reports a symptom, and the answer
+requires numbers that only exist inside a running phone. Logcat needs a cable and dies with the process;
+Android drops `Log.d` in release builds; the screenshot shows a label, not a cause.
+
+**Decision — `DiagnosticLog`, one file, `files/karin/logs/karin-log.txt`.**
+* One line per event: `time  LEVEL  AREA  message  key=value …`, `ERROR` for failures with the exception,
+  its message and the first stack frame.
+* Bounded: 2 MB, then rotated to `karin-log.1.txt`. A diagnostic that fills the disk is a bug of its own.
+* Never fatal: every write is inside `runCatching`; if the log cannot be written, the app carries on.
+* **No secrets and no content.** Never a phone number, login code, password, `api_hash`, transcript text or
+  Telegram message. Sizes, counts, file names, state names, exception messages only.
+* Areas: `APP` (start, heap, device), `SESSION` (unlock), `MODEL` (import/registration),
+  `SPEECH` (probe, pass start/end, load ok/fail with reason, per-window result and failures),
+  `CAPTURE` (start/stop, every saved segment with duration and bytes, recorder errors),
+  `TELEGRAM` (every line the engine already shows on screen, now persisted), `STORE` (every document that
+  failed to read or write), `CHAT` (model load and generation failures), `SNAPSHOT` (the numbers on the
+  Record and Telegram tabs, on demand).
+* **Readable and exportable from the app**: the Status tab shows the path, the size and the last 30 lines,
+  with **Copy** (clipboard), **Save to Downloads** (`MediaStore`, no permission needed on API 31+) and
+  **Clear**. Record and Telegram each have a "write these numbers to the log" button so the state at the
+  moment of a problem is captured, not just what happens afterwards.
+
+**Consequence.** A screenshot of the log, or one pasted copy, now contains enough to distinguish "no audio
+was recorded", "the model did not open", "the model opened and produced no words" and "the pass was
+cancelled" — the four cases that were indistinguishable for three rounds.

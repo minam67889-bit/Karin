@@ -116,6 +116,10 @@ class ModelManager(
             profile = if (isWhisper) whisperProfileOf(target.name) else null,
         )
         store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "MODEL", "imported", "file" to entry.fileName, "kind" to entry.kind,
+            "mb" to entry.sizeBytes / (1024 * 1024), "sha" to entry.sha256.take(12),
+        )
         entry
     }
 
@@ -172,6 +176,10 @@ class ModelManager(
             profile = if (isWhisper) whisperProfileOf(name) else null,
         )
         store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "MODEL", "downloaded file registered", "file" to entry.fileName, "kind" to entry.kind,
+            "mb" to entry.sizeBytes / (1024 * 1024), "sha" to entry.sha256.take(12),
+        )
         return entry
     }
 

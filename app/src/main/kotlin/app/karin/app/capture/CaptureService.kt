@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.karin.app.KarinApplication
 import app.karin.app.MainActivity
+import app.karin.app.diagnostic.DiagnosticLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +60,7 @@ class CaptureService : Service() {
             stopSelf()
             return
         }
+        DiagnosticLog.event("CAPTURE", "start requested")
         startForeground(NOTIF_ID, buildNotification("Listening — no speech yet"))
 
         val startedAt = SystemClock.elapsedRealtime()
@@ -67,6 +69,7 @@ class CaptureService : Service() {
         job = scope.launch {
             val graph = (application as KarinApplication).graph
             val session = graph.unlock().getOrElse { error ->
+                DiagnosticLog.error("CAPTURE", "could not unlock storage", error)
                 CaptureBus.fail("could not unlock storage: ${error.message ?: "unknown"}")
                 stopSelf()
                 return@launch
@@ -83,6 +86,11 @@ class CaptureService : Service() {
                 },
                 onSegment = { record ->
                     segmentsThisRun++
+                    DiagnosticLog.event(
+                        "CAPTURE", "segment saved",
+                        "ms" to (record.endMs - record.startMs), "bytes" to record.bytes,
+                        "rate" to record.sampleRate, "peakDb" to record.peakDb.toInt(),
+                    )
                     CaptureBus.update { it.copy(segments = segmentsThisRun, lastSegmentId = record.id) }
                     notify("Listening — $segmentsThisRun segment(s), last ${(record.endMs - record.startMs) / 1000}s")
                 },
@@ -90,7 +98,10 @@ class CaptureService : Service() {
             capture = recorder
             val result = recorder.run()
             capture = null
-            result.exceptionOrNull()?.let { CaptureBus.fail(it.message ?: "capture stopped") }
+            result.exceptionOrNull()?.let {
+                DiagnosticLog.error("CAPTURE", "recorder stopped with an error", it)
+                CaptureBus.fail(it.message ?: "capture stopped")
+            }
             CaptureBus.update { it.copy(running = false) }
             // Deliberately no whisper here (D-085). The old loop decoded while the microphone was
             // live, which is what made the phone hot and produced nothing the owner could see: the
@@ -101,6 +112,7 @@ class CaptureService : Service() {
     }
 
     private fun stopCapture() {
+        DiagnosticLog.event("CAPTURE", "stop requested", "segmentsThisRun" to segmentsThisRun)
         capture?.stop()
         job?.cancel()
         job = null

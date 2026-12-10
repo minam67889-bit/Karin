@@ -456,3 +456,11 @@ not be installed until the secret holds the real keystore.
 | Labels | "opening" vs "converting" said separately; the primary button's text is its state. | UI code. |
 | Models tab | "Open speech model (test only)" renamed, plus "Transcribe one window now (N waiting)" and the waiting count. | Compile. |
 | Lifetime | Manual passes run on `AppSession.workScope`, so a tab switch cannot cancel them. | Compile. |
+
+## M1.27 — The diagnostic log
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| `DiagnosticLog` | Bounded (2 MB, one rotation) plain-text log under `files/karin/logs/`, `INFO`/`ERROR` lines with `key=value` context, no secrets, no content. | Compile + unit tests. |
+| Wired areas | `APP`, `SESSION`, `MODEL`, `SPEECH`, `CAPTURE`, `TELEGRAM`, `STORE`, `CHAT`, `SNAPSHOT`. | Compile. |
+| Reading it | Status tab: path, size, last 30 lines, Copy / Save to Downloads / Refresh / Clear. Record and Telegram: "write these numbers to the log". | UI code; device needed for the clipboard and MediaStore paths. |

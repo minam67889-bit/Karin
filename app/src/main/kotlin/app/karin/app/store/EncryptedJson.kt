@@ -32,6 +32,7 @@ class EncryptedJson(
             // empty state and the file is left in place for recovery (never silently overwritten).
             // Silently is the part that had to change: the screen can now say *why* it is empty (D-086).
             StoreHealth.readFailed(name, error)
+            app.karin.app.diagnostic.DiagnosticLog.error("STORE", "could not read $name", error)
             fallback
         }
     }
@@ -45,6 +46,7 @@ class EncryptedJson(
             .onSuccess { StoreHealth.readOk("write:$name") }
             .onFailure {
                 StoreHealth.writeFailed(name, it)
+                app.karin.app.diagnostic.DiagnosticLog.error("STORE", "could not write $name", it)
                 throw it
             }
         if (!tmp.renameTo(file)) {

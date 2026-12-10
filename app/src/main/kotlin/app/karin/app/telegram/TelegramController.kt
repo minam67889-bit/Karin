@@ -87,6 +87,24 @@ class TelegramController(
     val storeProblems: List<Pair<String, String>>
         get() = app.karin.app.store.StoreHealth.all().filter { it.first.startsWith("telegram") || it.first.startsWith("write:telegram") }
 
+    /** Writes the visible state of the Telegram tab into the diagnostic file (D-088). */
+    fun logSnapshot() {
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "SNAPSHOT", "telegram tab",
+            "supported" to supported,
+            "step" to step.name,
+            "connection" to engine.connection.value,
+            "chats" to chats.size,
+            "selected" to selected.size,
+            "messages" to messages,
+            "dbMb" to databaseMb,
+            "authError" to engine.auth.value.error,
+            "storeProblems" to storeProblems.size,
+            "notice" to notice,
+        )
+        notice = "state written to the log"
+    }
+
     /** Re-reads everything from disk; the button that answers "did it really save my chats?". */
     fun reloadStored() {
         refresh()
