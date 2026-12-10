@@ -37,7 +37,10 @@ if grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then
   fi
 else pass "no INTERNET permission in the manifest"; fi
 grep -q 'usesCleartextTraffic="true"' app/src/main/AndroidManifest.xml && fail "cleartext traffic enabled" || pass "cleartext traffic not enabled"
-grep -rqi 'WebView' --include='*.kt' --include='*.xml' . && fail "WebView referenced (forbidden by ADR-0013)" || pass "no WebView"
+# Match real usage, not the word: the UI legitimately *says* "no WebView" on the status screen.
+if grep -rqE 'android\.webkit|WebViewClient|\.loadUrl\(|WebView\(' --include='*.kt' --include='*.xml' .; then
+  fail "WebView usage found (forbidden by ADR-0013)"
+else pass "no WebView usage"; fi
 
 echo "== telemetry / cloud SDKs =="
 if grep -rqiE 'firebase|crashlytics|sentry|amplitude|mixpanel|appcenter|datadog' --include='*.toml' --include='*.kts' .; then
