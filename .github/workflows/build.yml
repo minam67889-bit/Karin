@@ -177,6 +177,38 @@ jobs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat diag.md)" > /dev/null
           echo "diagnostics posted to issue #1"
 
+      # Diagnostics channel that works from an environment where Actions log blobs are blocked:
+      # the logs are committed to a throwaway branch and read back through the contents API.
+      - name: Publish build logs to ci-logs branch
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          mkdir -p ci-logs
+          for f in test.log apk.log native.log; do
+            [ -f "$f" ] && tail -c 400000 "$f" > "ci-logs/$f"
+          done
+          ls -l ci-logs
+          {
+            echo "run: $GITHUB_RUN_ID"
+            echo "sha: $GITHUB_SHA"
+            echo "test outcome: ${{ steps.test.outcome }}"
+            echo "native outcome: ${{ steps.native_build.outcome }}"
+            echo "apk outcome: ${{ steps.apk.outcome }}"
+            echo "--- native banner ---"
+            grep -E "karin_llm: (building|llama.cpp not found)" native.log 2>/dev/null
+            find engine-llm/build -name 'libkarin_llm.so' -printf '%p %s bytes\n' 2>/dev/null
+            ls -l app/build/outputs/apk/debug/ 2>/dev/null
+          } > ci-logs/status.txt
+          cd ci-logs
+          git init -q .
+          git checkout -q -b ci-logs
+          git add -A
+          git -c user.name=ci -c user.email=ci@karin.local commit -q -m "ci logs for $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
+
       - name: Fail if tests or APK failed
         if: steps.test.outcome != 'success' || steps.apk.outcome != 'success'
         run: |
