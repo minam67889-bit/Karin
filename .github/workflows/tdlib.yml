@@ -49,7 +49,7 @@ jobs:
           export ANDROID_NDK_ROOT="$NDK"
           if [ ! -f ~/td/openssl-out/lib/libcrypto.a ]; then
             cd ~/td/openssl
-            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-programs \
+            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-apps \
               --prefix="$HOME/td/openssl-out" --openssldir="$HOME/td/openssl-out/ssl"
             make -j"$(nproc)" build_libs
             make install_dev
@@ -111,8 +111,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          mkdir -p out && cp "$HOME/build.log" out/tdlib.log 2>/dev/null
+          mkdir -p out
+          tail -c 400000 "$HOME/build.log" > out/tdlib.log 2>/dev/null || echo "(no build log captured)" > out/tdlib.log
           { echo "run: $GITHUB_RUN_ID"; echo "status: ${{ job.status }}"; } > out/tdlib-status.txt
           cd out && git init -q . && git checkout -q -b ci-logs-tdlib
-          git add -A && git -c user.name=ci -c user.email=ci@karin.local commit -q -m "tdlib log $GITHUB_RUN_ID"
+          git add -A || true
+          git -c user.name=ci -c user.email=ci@karin.local commit -q -m "tdlib log $GITHUB_RUN_ID" || true
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs-tdlib
