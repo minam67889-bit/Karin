@@ -23,6 +23,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # SIGNING_KEY is accepted in two shapes, and the difference matters to the person pasting it:
+      #   * the long blob from signing/SIGNING_KEY.txt (keystore + passwords), decoded by Gradle;
+      #   * the keystore passphrase alone, which unlocks the encrypted keystore committed in git.
+      # The second is short enough to be set from a phone, and it is the shape that survives a wiped
+      # workspace as long as the repository does (D-079).
+      - name: Prepare signing material
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_KEY:-}" ]; then
+            echo "::warning title=No SIGNING_KEY::the release APK will be unsigned"
+            exit 0
+          fi
+          blob_bytes=0
+          printf '%s' "$SIGNING_KEY" | base64 -d > /tmp/signing.bin 2>/dev/null && blob_bytes=$(stat -c%s /tmp/signing.bin) || true
+          if [ "$blob_bytes" -gt 2000 ]; then
+            echo "SIGNING_KEY holds a keystore blob (${blob_bytes} bytes); Gradle will read it"
+            exit 0
+          fi
+          if [ ! -f signing/karin-release.p12.enc ]; then
+            echo "::error title=No keystore::SIGNING_KEY is not a keystore blob and signing/karin-release.p12.enc is missing"
+            exit 0
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+            -in signing/karin-release.p12.enc -out /tmp/release.p12 -pass env:SIGNING_KEY
+          mkdir -p signing
+          mv /tmp/release.p12 signing/karin-release.p12
+          if ! sha256sum -c signing/keystore.sha256 >/dev/null 2>&1; then
+            echo "::error title=Wrong passphrase::SIGNING_KEY did not decrypt the committed keystore"
+            rm -f signing/karin-release.p12
+            exit 0
+          fi
+          {
+            printf 'storePassword=%s\n' "$SIGNING_KEY"
+            printf 'keyPassword=%s\n' "$SIGNING_KEY"
+            printf 'keyAlias=karin\n'
+            printf 'storeFile=signing/karin-release.p12\n'
+          } > signing/keystore.properties
+          echo "keystore decrypted and verified against keystore.sha256"
+
       - name: Configure resilient downloads
         run: |
           # Maven Central rate-limits shared runner IPs (HTTP 429). Retry instead of failing a run.
@@ -449,14 +490,16 @@ jobs:
           Full status: PROJECT_STATUS.md · test evidence: TEST_RESULTS.md
           EOF
 
+          # Not a pre-release: a pre-release is hidden behind a toggle on the releases page, which is
+          # exactly how a working APK came to look like it had never been published.
           gh release view apk-latest > /dev/null 2>&1 || \
             gh release create apk-latest \
               --title "Karin APK — latest build" \
               --notes-file notes.md \
-              --prerelease \
+              --latest \
               --target "$GITHUB_SHA"
 
-          gh release edit apk-latest --notes-file notes.md --prerelease --title "Karin APK — latest build"
+          gh release edit apk-latest --notes-file notes.md --prerelease=false --latest --title "Karin APK — latest build"
           # Keep exactly one APK in the rolling release: older builds are noise, and the notes
           # always describe the newest one.
           gh release view apk-latest --json assets --jq '.assets[].name' \

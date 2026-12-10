@@ -29,11 +29,18 @@ git, the password is in the secret, and neither alone is enough.
 
 ## The one action only the owner can take
 
-Copy the whole line from `SIGNING_KEY.txt` into the repository secret `SIGNING_KEY`:
+`SIGNING_KEY` accepts two shapes. Either works; the second is what is set up now:
 
 ```bash
-cat signing/SIGNING_KEY.txt | gh secret set SIGNING_KEY     # on a machine with the file
+# long form: keystore + passwords in one blob (needs the file)
+cat signing/SIGNING_KEY.txt | gh secret set SIGNING_KEY
+
+# short form: the keystore passphrase alone (44 characters) — decrypts the committed .enc
+gh secret set SIGNING_KEY      # paste signing/keystore.properties → storePassword
 ```
+
+The short form is enough because `karin-release.p12.enc` is in git and `build.yml` decrypts it with
+`$SIGNING_KEY`, then verifies it against `keystore.sha256` before Gradle ever sees it.
 
 A 51-character secret cannot be a keystore (a PKCS#12 is ~4 KB → ~5.7 KB base64, and this blob is
 ~7.8 KB). The build proves whether it worked: `signing-report.txt` on the `ci-logs` branch and the run
