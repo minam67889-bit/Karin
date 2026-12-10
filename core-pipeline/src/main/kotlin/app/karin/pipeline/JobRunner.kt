@@ -28,7 +28,7 @@ public class JobRunner(
 ) {
 
     public data class Outcome(val ran: Int = 0, val done: Int = 0, val retried: Int = 0, val failed: Int = 0) {
-        public fun plus(other: Outcome) = Outcome(ran + other.ran, done + other.done, retried + other.retried, failed + other.failed)
+        public fun plus(other: Outcome): Outcome = Outcome(ran + other.ran, done + other.done, retried + other.retried, failed + other.failed)
     }
 
     /** Runs at most one job. Returns null when nothing was claimable (empty queue or all backing off). */
