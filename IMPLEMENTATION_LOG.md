@@ -471,4 +471,5 @@ not be installed until the secret holds the real keystore.
 |---|---|---|
 | Mirror | `settings.gradle.kts` tries `maven-central.storage-download.googleapis.com` (Google's official mirror of Central) before repo1, for both plugins and dependencies. | `check.yml` green on the commit that compiled against it. |
 | Guard | `scripts/prefer-central-mirror.sh` probes one known artefact; if the mirror does not answer, it deletes the mirror lines so the build behaves exactly as before. Called from both workflows. | Script review + `bash -n`. |
+| Verification | `check.yml` `48646656103` green with the mirror in `settings.gradle.kts`; `[apk]` run `48647477403` green: `karin-m1-ffb94e3-release.apk`, 46,081,270 B, V3 `CN="Karin Personal, O=Karin, C=IR"`, SHA-256 `39371969758d…b96a`. | release assets + `signing-report.txt`. |
 | Consequence | Runs `48641744055` and `48644217038` failed on `groovy:3.0.21` (429), not on the code: the APK job reported "Assemble debug APK = success" only because that step is `continue-on-error`, and the real failure is the "Fail if tests or APK failed" step. | `apk.log` on `ci-logs`. |
