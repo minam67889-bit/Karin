@@ -31,6 +31,14 @@ class AppSession(
     private val cipher = BlobCipher(dataKey.copyOf())
     private val json = EncryptedJson(cipher, dir)
 
+    /**
+     * Work that must outlive the screen (D-087). A whisper pass is a minute or more, and a tab switch
+     * used to cancel it: the audio stayed pending and the owner saw "nothing happened" again.
+     */
+    val workScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+    )
+
     val models = ModelManager(context.applicationContext, json, File(graph.dataDir, "models").apply { mkdirs() })
     val chats = ChatStore(json)
     val cards = CardStore(json)

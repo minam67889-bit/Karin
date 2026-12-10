@@ -623,3 +623,24 @@ selection disappeared, even though their files were still on disk.
   return the empty state; `StoreHealth` now keeps the file name and the exception, the Telegram card and
   the Status tab print them, and "0 chats" can no longer mean both "you have none" and "this file did not
   open". Nothing is deleted in the process.
+
+## D-087 — A control that cannot be found does not exist
+
+**Problem (the owner, on the first APK with D-085).** "No text came. Where is *Test model load*? I don't see
+it." He had found *Load speech model now* in Models, pressed it, and got a 500 ms load — which is the
+expected cost of opening a model file and proves nothing about transcription. The Record tab was a plain
+`Column`: once the cards above the fold were taller than the screen, everything below — including
+"Transcribe now" and "Test model load" — was clipped with no way to scroll to it.
+
+**Decision.**
+* The Record tab is a `LazyColumn`; everything scrolls.
+* **Speech → text is the first card**, directly under Start/Stop, with the big button, the number of waiting
+  segments, elapsed seconds while a pass runs, and the error if one happened. Diagnostics moved below it.
+* The button's label is the state: "Transcribe now · 3 segment(s) waiting" / "Working… 12s (2 windows)" /
+  "Nothing waiting — record something first".
+* Two words are kept apart everywhere: **opening** a model (fast, proves whisper can read the file) and
+  **converting** (slow, produces text). The Models tab says this next to the buttons and gained
+  "Transcribe one window now", so the question "does this model work?" can be answered where the model is
+  chosen.
+* A pass runs on `AppSession.workScope` (main dispatcher, supervisor): leaving the tab no longer cancels a
+  minute-long decode and leaves the audio pending again.

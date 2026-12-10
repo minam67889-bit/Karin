@@ -447,3 +447,12 @@ not be installed until the secret holds the real keystore.
 | Telegram | Process-scoped client (`TelegramHost`), graceful `TdClient.shutdown()` waiting for `authorizationStateClosed`, no shutdown on screen disposal, stored chats visible before `READY`, diagnostics in the card. | Compile + unit tests. |
 | Manifest | `largeHeap="true"` so a large whisper model has room to open. | Manifest review. |
 | Build | Check `48623429761` green (one compile error on `TdClient.shutdown` fixed first), then `[apk]` run `48624337260` green: `karin-m1-7432d79-release.apk`, 46,064,886 B, V3 `CN="Karin Personal, O=Karin, C=IR"`. | release assets + `signing-report.txt`. |
+
+## M1.26 — The controls moved where they can be found
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Record tab | `LazyColumn` instead of a clipped `Column`; "Speech → text" is the first card with the pending count and a live elapsed clock. | Compile + unit tests. |
+| Labels | "opening" vs "converting" said separately; the primary button's text is its state. | UI code. |
+| Models tab | "Open speech model (test only)" renamed, plus "Transcribe one window now (N waiting)" and the waiting count. | Compile. |
+| Lifetime | Manual passes run on `AppSession.workScope`, so a tab switch cannot cancel them. | Compile. |

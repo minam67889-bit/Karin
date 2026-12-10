@@ -80,15 +80,30 @@ fun ModelsScreen(controller: ModelsController) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                KeyValue("Segments waiting for text", controller.pendingSpeech.toString())
+                controller.transcribeReport?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { controller.testSpeechModel() }, enabled = !controller.loadingSpeech) {
-                        Text(if (controller.loadingSpeech) "loading…" else "Load speech model now")
+                        Text(if (controller.loadingSpeech) "opening…" else "Open speech model (test only)")
                     }
                 }
+                Button(
+                    onClick = { controller.transcribeOneWindow() },
+                    enabled = !controller.transcribing && controller.pendingSpeech > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (controller.transcribing) "transcribing…"
+                        else "Transcribe one window now (${controller.pendingSpeech} waiting)",
+                    )
+                }
                 Hint(
-                    "Nothing is loaded at startup. The chat model loads on your first message; the speech " +
-                        "model loads when you press “Transcribe now”, when the hourly queue runs, or with the " +
-                        "button above. A 800 MB whisper needs that much free RAM before it will open.",
+                    "Two different things, and the first is fast: opening the file (hundreds of milliseconds) " +
+                        "proves whisper can read it; converting speech is the slow part and is what produces " +
+                        "text. Nothing is loaded at startup — the chat model loads on your first message, the " +
+                        "speech model on the buttons here, on “Transcribe now”, or when the hourly queue runs.",
                 )
             }
         }

@@ -24,33 +24,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.Alignment
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.karin.app.capture.CaptureController
+import app.karin.app.capture.SegmentRecord
 import app.karin.app.speech.TranscriptionQueue
 import app.karin.engine.speech.WhisperAsrEngine
-import app.karin.app.capture.SegmentRecord
+import kotlinx.coroutines.delay
 
 /**
- * The recording tab. Everything here is either a permission the platform insists on, a live number
- * from the running service, or a real segment on disk — there is no decorative state.
+ * The recording tab.
  *
- * Transcription is deliberately absent: no ASR ships yet, and a "transcribe" button that does nothing
- * would be the exact placeholder this project forbids.
+ * D-087 reordered it. The owner could not find the transcription controls at all: the tab is taller than
+ * the screen and it was a plain `Column`, so everything below the fold was clipped with no way to scroll
+ * to it. It is now a `LazyColumn` — everything scrolls — and **Speech → text is the first card**, above
+ * the diagnostics. A control that exists but cannot be found does not exist.
  */
 @Composable
 fun CaptureScreen(controller: CaptureController) {
@@ -72,147 +74,179 @@ fun CaptureScreen(controller: CaptureController) {
         notifGranted = granted
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val transcription by controller.transcriptionProgress.collectAsState()
 
-        // ── controls ─────────────────────────────────────────────────────────────
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.running) {
-                Button(onClick = { controller.stop() }, modifier = Modifier.weight(1f)) { Text("Stop listening") }
-            } else {
-                Button(
-                    onClick = {
-                        if (!micGranted) micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        else controller.start()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Start listening") }
-            }
-            OutlinedButton(onClick = { controller.refresh() }) { Text("Refresh") }
+    // A pass can take a minute on two threads; a spinner with no clock looks stuck.
+    val elapsed by produceState(0L, transcription.running, transcription.windows) {
+        var seconds = 0L
+        value = 0L
+        while (transcription.running) {
+            delay(1_000)
+            seconds++
+            value = seconds
         }
+    }
 
-        if (!micGranted) {
-            TextButton(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                Text("Grant microphone access")
-            }
-        }
-        if (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            TextButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                Text("Grant notification access (the recording indicator needs it)")
-            }
-        }
-        TextButton(onClick = { openBatterySettings(context) }) {
-            Text("Allow background running (Huawei kills long sessions)")
-        }
-
-        // ── live state ───────────────────────────────────────────────────────────
-        SectionCard("Now") {
-            KeyValue("Service", if (state.running) "listening" else "stopped")
-            KeyValue("Segments this run", state.segments.toString())
-            KeyValue("Level", "${state.levelDb.toInt()} dBFS" + if (state.inSpeech) "  ·  speech" else "")
-            LevelBar(if (state.running) state.levelDb else -90.0)
-            KeyValue("Room floor", "${state.noiseFloorDb.toInt()} dBFS")
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        }
-
-        SectionCard("On disk") {
-            KeyValue("Speech stored", "${controller.speechMillis / 1000} s")
-            KeyValue("Encrypted audio", "${controller.storageBytes / 1024} KB")
-            KeyValue("Segments kept", controller.segments.size.toString())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { controller.purge() }) { Text("Apply retention (24 h)") }
-            }
-            controller.message?.let { Hint(it) }
-            Hint("Audio is deleted the moment it is transcribed; until the speech engine ships, " +
-                "segments stay encrypted for 24 h and are then purged.")
-        }
-
-        val transcription by controller.transcriptionProgress.collectAsState()
-        SectionCard("Speech model (whisper)") {
-            KeyValue("Model", controller.speechModel)
-            KeyValue("Native whisper", if (WhisperAsrEngine.supported()) "present in this APK" else "MISSING from this APK")
-            KeyValue("State", phaseText(transcription))
-            if (transcription.loadMs > 0) KeyValue("Last load took", "${transcription.loadMs} ms")
-            if (transcription.freeHeapMb > 0) KeyValue("Free heap", "${transcription.freeHeapMb} MB")
-            transcription.error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            transcription.message?.let { Hint(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { controller.testModel() }, enabled = !transcription.running) { Text("Test model load") }
-                TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
-            }
-            Hint(
-                "The model is loaded once per app run and kept in memory; loading a whisper file is the " +
-                    "part that takes seconds and used to happen invisibly. If it fails, the reason is " +
-                    "printed above instead of looking like silence.",
-            )
-        }
-
-        SectionCard("Speech → text") {
-            Button(
-                onClick = { controller.transcribeNow() },
-                enabled = !transcription.running && controller.pendingTranscription > 0,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (transcription.running) "Working…" else "Transcribe now (${controller.pendingTranscription} waiting)") }
-
-            KeyValue("Waiting (audio, no text)", controller.pendingTranscription.toString())
-            KeyValue("Transcripts stored", controller.transcriptCount.toString())
-            KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
-            if (transcription.windows > 0 && transcription.running) {
-                Hint("this pass reads ${transcription.windows} window(s), about ${transcription.windows * 25} s of speech at most")
-            }
-            controller.transcriptionMessage?.let { Hint(it) }
-            transcription.error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (controller.pendingTranscription == 0) {
-                Hint("Nothing is waiting. Audio appears here as soon as you stop talking.")
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Switch(
-                    checked = controller.settings.autoTranscribe,
-                    onCheckedChange = { controller.setAutoTranscribe(it) },
-                )
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(if (controller.settings.autoTranscribe) "Hourly queue: on" else "Hourly queue: off")
-                    Hint(
-                        if (controller.settings.autoTranscribe)
-                            "one small pass per hour, with the phone on battery saver rules — this is what runs if you never press the button"
-                        else "nothing converts unless you press the button",
-                    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.running) {
+                    Button(onClick = { controller.stop() }, modifier = Modifier.weight(1f)) { Text("Stop listening") }
+                } else {
+                    Button(
+                        onClick = {
+                            if (!micGranted) micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            else controller.start()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Start listening") }
                 }
+                OutlinedButton(onClick = { controller.refresh() }) { Text("Refresh") }
             }
+        }
 
-            Text("Whisper language", style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("auto", "fa", "en").forEach { option ->
-                    val selected = controller.settings.language == option
-                    if (selected) {
-                        Button(onClick = { controller.setLanguage(option) }) { Text(option) }
-                    } else {
-                        OutlinedButton(onClick = { controller.setLanguage(option) }) { Text(option) }
+        if (!micGranted || (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)) {
+            item {
+                if (!micGranted) {
+                    TextButton(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        Text("Grant microphone access")
+                    }
+                }
+                if (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    TextButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        Text("Grant notification access (the recording indicator needs it)")
                     }
                 }
             }
-            Hint(
-                "Auto is honest but noisy on short clips; if you mostly speak Persian, pick fa. " +
-                    "Windows shorter than ${controller.settings.minWindowMs / 1000}s are merged before whisper sees them.",
-            )
-            Hint("Audio is deleted as soon as its text exists. Text then appears in Memory → Speech.")
         }
 
-        Text("Segments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        if (controller.segments.isEmpty()) {
-            Hint("No speech yet. Silence is never written to disk — only utterances become segments.")
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(controller.segments, key = { it.id }) { record ->
-                SegmentRow(record) { controller.delete(record.id) }
+        // ── the action, first ────────────────────────────────────────────────────
+        item {
+            SectionCard("Speech → text") {
+                Button(
+                    onClick = { controller.transcribeNow() },
+                    enabled = !transcription.running && controller.pendingTranscription > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            transcription.running -> "Working… ${elapsed}s (${transcription.windows} window(s))"
+                            controller.pendingTranscription > 0 -> "Transcribe now · ${controller.pendingTranscription} segment(s) waiting"
+                            else -> "Nothing waiting — record something first"
+                        },
+                    )
+                }
+
+                KeyValue("Segments waiting (audio, no text)", controller.pendingTranscription.toString())
+                KeyValue("Transcripts stored", controller.transcriptCount.toString())
+                if (transcription.running) {
+                    KeyValue("Phase", phaseText(transcription))
+                    KeyValue("Elapsed", "${elapsed}s")
+                }
+                KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
+                controller.transcriptionMessage?.let { Hint(it) }
+                transcription.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (controller.pendingTranscription == 0) {
+                    Hint(
+                        "Audio is written only while “Start listening” is on and somebody is talking. " +
+                            "A pause ends a segment; segments shorter than ${controller.settings.minWindowMs / 1000}s " +
+                            "are merged into one window before whisper sees them.",
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Switch(
+                        checked = controller.settings.autoTranscribe,
+                        onCheckedChange = { controller.setAutoTranscribe(it) },
+                    )
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(if (controller.settings.autoTranscribe) "Hourly queue: on" else "Hourly queue: off")
+                        Hint(
+                            if (controller.settings.autoTranscribe)
+                                "one small pass per hour, only when the battery is not low — this is what runs if you never press the button"
+                            else "nothing converts unless you press the button above",
+                        )
+                    }
+                }
+
+                Text("Whisper language", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("auto", "fa", "en").forEach { option ->
+                        val selected = controller.settings.language == option
+                        if (selected) {
+                            Button(onClick = { controller.setLanguage(option) }) { Text(option) }
+                        } else {
+                            OutlinedButton(onClick = { controller.setLanguage(option) }) { Text(option) }
+                        }
+                    }
+                }
+                Hint("Audio is deleted as soon as its text exists. Text then appears in Memory → Speech.")
             }
+        }
+
+        // ── the model behind it ──────────────────────────────────────────────────
+        item {
+            SectionCard("Speech model (whisper)") {
+                KeyValue("Model", controller.speechModel)
+                KeyValue("Native whisper", if (WhisperAsrEngine.supported()) "present in this APK" else "MISSING from this APK")
+                KeyValue("State", phaseText(transcription))
+                if (transcription.loadMs > 0) KeyValue("Last load took", "${transcription.loadMs} ms")
+                if (transcription.freeHeapMb > 0) KeyValue("Free heap", "${transcription.freeHeapMb} MB")
+                transcription.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { controller.testModel() }, enabled = !transcription.running) {
+                        Text("Test model load")
+                    }
+                    TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
+                }
+                Hint(
+                    "“Test model load” only opens the file — it converts nothing. Converting is the button at " +
+                        "the top of this tab; loading taking a few hundred milliseconds is normal for a small " +
+                        "model, and the pass itself is what takes the time.",
+                )
+            }
+        }
+
+        item {
+            SectionCard("Now") {
+                KeyValue("Service", if (state.running) "listening" else "stopped")
+                KeyValue("Segments this run", state.segments.toString())
+                KeyValue("Level", "${state.levelDb.toInt()} dBFS" + if (state.inSpeech) "  ·  speech" else "")
+                LevelBar(if (state.running) state.levelDb else -90.0)
+                KeyValue("Room floor", "${state.noiseFloorDb.toInt()} dBFS")
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { openBatterySettings(context) }) {
+                    Text("Allow background running (Huawei kills long sessions)")
+                }
+            }
+        }
+
+        item {
+            SectionCard("On disk") {
+                KeyValue("Speech stored", "${controller.speechMillis / 1000} s")
+                KeyValue("Encrypted audio", "${controller.storageBytes / 1024} KB")
+                KeyValue("Segments kept", controller.segments.size.toString())
+                TextButton(onClick = { controller.purge() }) { Text("Apply retention (7 days)") }
+                controller.message?.let { Hint(it) }
+                Hint("Audio lives at most seven days untranscribed; a transcribed segment loses its audio immediately.")
+            }
+        }
+
+        item {
+            Text("Segments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+        if (controller.segments.isEmpty()) {
+            item { Hint("No speech yet. Silence is never written to disk — only utterances become segments.") }
+        }
+        items(controller.segments, key = { it.id }) { record ->
+            SegmentRow(record) { controller.delete(record.id) }
         }
     }
 }

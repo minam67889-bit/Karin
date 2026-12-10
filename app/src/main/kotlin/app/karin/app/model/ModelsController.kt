@@ -57,12 +57,41 @@ class ModelsController(
         ((runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()) / (1024 * 1024)).toInt()
     }.getOrDefault(-1)
 
+    /** Segments with audio and no text — the number that decides whether a transcribe button can do anything. */
+    var pendingSpeech by mutableStateOf(session.transcription.pendingCount())
+        private set
+
+    /** Result of the last "transcribe one window" test, in the queue's own words. */
+    var transcribeReport by mutableStateOf<String?>(null)
+        private set
+    var transcribing by mutableStateOf(false)
+        private set
+
+    /**
+     * Turns one window into text from the Models tab, so "does this model actually work?" can be answered
+     * where the model is chosen. Opening the file is not the same as converting speech, and the two got
+     * confused on the first real device (D-087).
+     */
+    fun transcribeOneWindow() {
+        if (transcribing) return
+        transcribing = true
+        transcribeReport = "transcribing one window (this can take a minute on two threads)…"
+        session.workScope.launch {
+            transcribeReport = runCatching {
+                session.transcription.transcribePending(maxWindows = 1).message
+            }.getOrElse { it.message ?: "failed" }
+            pendingSpeech = session.transcription.pendingCount()
+            transcribing = false
+            refresh()
+        }
+    }
+
     /** Loads the active whisper model right now and reports how long it took or why it failed. */
     fun testSpeechModel() {
         if (loadingSpeech) return
         loadingSpeech = true
         loadReport = "loading…"
-        scope.launch {
+        session.workScope.launch {
             loadReport = runCatching { session.transcription.probe() }.getOrElse { it.message ?: "failed" }
             loadingSpeech = false
         }
@@ -72,6 +101,7 @@ class ModelsController(
     val embedLinked: Boolean get() = app.karin.engine.llm.NativeEmbedder.supported()
 
     fun refresh() {
+        pendingSpeech = session.transcription.pendingCount()
         chat = session.models.byKind(ModelKind.LLM)
         speech = session.models.byKind(ModelKind.ASR)
         embedding = session.models.byKind(ModelKind.EMBED)

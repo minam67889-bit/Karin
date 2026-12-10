@@ -115,7 +115,7 @@ class CaptureController(
     /** Is whisper able to open the chosen model on this phone? Answers in one pass, right now. */
     fun testModel() {
         transcriptionMessage = "loading the model…"
-        scope.launch {
+        session.workScope.launch {
             transcriptionMessage = session.transcription.probe()
             refresh()
         }
@@ -131,7 +131,7 @@ class CaptureController(
     /** Force a pass now, regardless of the hourly queue — the button the owner asked for. */
     fun transcribeNow() {
         transcriptionMessage = "loading the model and transcribing…"
-        scope.launch {
+        session.workScope.launch {
             val progress = session.transcription.transcribePending(maxWindows = app.karin.app.speech.TranscriptionQueue.MANUAL_WINDOWS)
             transcriptionMessage = progress.message
             refresh()
