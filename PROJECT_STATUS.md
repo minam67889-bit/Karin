@@ -11,7 +11,7 @@
 
 **The app has three working surfaces now** — chat with a user-imported GGUF (streaming, stop,
 tok/s), an encrypted memory of typed cards with Persian-aware search, and an honest status screen —
-on top of 91 unit-test executions that pass on CI, and it now ships a **real** llama.cpp build. The debug APK is published on every push to the
+on top of 93 unit-test methods that pass on CI, and it now ships a **real** llama.cpp build. The debug APK is published on every push to the
 `apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
 JNI stub also compiles and ships; compiling against the real llama.cpp is blocked by Maven Central
 rate limiting (KI-16), not by our code. M1 stays **IN_PROGRESS** because
