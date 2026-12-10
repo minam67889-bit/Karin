@@ -115,7 +115,12 @@ jobs:
             echo "::warning::offline native build failed, retrying online"
             retry gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee -a native.log
           fi
-          grep -q "karin_llm: building against llama.cpp" native.log || { echo "::error::stub was built instead of llama.cpp"; exit 1; }
+          # CMake STATUS messages do not reach the Gradle log, so assert on the artefacts instead:
+          # the real path links llama/ggml as shared libraries, the stub links nothing.
+          if grep -q "karin_llm: llama.cpp not found" native.log; then echo "::error::CMake fell back to the stub"; exit 1; fi
+          find engine-llm/build -name 'libllama.so' -o -name 'libggml*.so' | tee /tmp/libs.txt
+          grep -q "libllama.so" /tmp/libs.txt || { echo "::error::libllama.so missing — stub was built instead of llama.cpp"; exit 1; }
+          echo "native engine linked against llama.cpp"
 
       - name: Report native build
         if: always() && steps.native_build.outcome != ''
@@ -204,10 +209,12 @@ jobs:
             echo "test outcome: ${{ steps.test.outcome }}"
             echo "native outcome: ${{ steps.native_build.outcome }}"
             echo "apk outcome: ${{ steps.apk.outcome }}"
-            echo "--- native banner ---"
-            grep -E "karin_llm: (building|llama.cpp not found)" native.log 2>/dev/null
-            find engine-llm/build -name 'libkarin_llm.so' -printf '%p %s bytes\n' 2>/dev/null
+            echo "--- native artefacts ---"
+            find engine-llm/build -name '*.so' -printf '%p %s bytes\n' 2>/dev/null | sort
             ls -l app/build/outputs/apk/debug/ 2>/dev/null
+            echo "--- apk native libs ---"
+            unzip -l app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | grep -E 'lib/.*[.]so' | awk '{print $1, $4}'
+
           } > ci-logs/status.txt
           cd ci-logs
           git init -q .
