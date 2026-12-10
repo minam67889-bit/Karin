@@ -12,6 +12,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -72,10 +73,48 @@ fun MemoryScreen(controller: CardsController) {
             }
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            FilterChip(selected = !controller.showSpeech, onClick = { controller.showCards() }, label = { Text("Cards") })
+            FilterChip(
+                selected = controller.showSpeech,
+                onClick = { controller.showTranscripts() },
+                label = { Text("Speech (${controller.transcripts.size})") },
+            )
+        }
+        if (controller.showSpeech) {
+            Hint("What the microphone heard, as whisper transcribed it. The audio is already deleted.")
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(controller.transcripts) { record ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(TranscriptFormat.header(record), style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = { controller.deleteTranscript(record.segmentId) }) {
+                                    Text("Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            Text(record.text, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
         Hint("${controller.cards.size} cards · ${controller.coreCount} core · stored encrypted on this device")
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(controller.visible) { card -> CardRow(card, controller) }
         }
+    }
+}
+
+/** Timestamp + detected language, the two things that make a transcript checkable. */
+object TranscriptFormat {
+    private val fmt = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.US)
+
+    fun header(record: app.karin.app.speech.TranscriptRecord): String {
+        val lang = record.language?.let { " · $it" } ?: " · mixed"
+        val seconds = ((record.endMs - record.startMs) / 1000).coerceAtLeast(0)
+        return fmt.format(java.util.Date(record.startMs)) + lang + " · ${seconds}s"
     }
 }
 

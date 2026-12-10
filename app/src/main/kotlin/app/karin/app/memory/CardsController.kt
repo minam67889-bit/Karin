@@ -18,7 +18,28 @@ class CardsController(private val session: AppSession) {
 
     fun search(text: String) { query = text }
 
-    fun refresh() { cards = session.cards.all() }
+    /** Speech transcripts, newest first — the other half of "memory". */
+    var transcripts by mutableStateOf(session.transcripts.list())
+        private set
+
+    var showSpeech by mutableStateOf(false)
+        private set
+
+    fun showCards() { showSpeech = false; refresh() }
+
+    fun showTranscripts() { showSpeech = true; refreshTranscripts() }
+
+    fun refreshTranscripts() { transcripts = session.transcripts.list() }
+
+    fun deleteTranscript(segmentId: String) {
+        session.transcripts.delete(segmentId)
+        refreshTranscripts()
+    }
+
+    fun refresh() {
+        cards = session.cards.all()
+        transcripts = session.transcripts.list()
+    }
 
     fun add(kind: String, title: String, body: String, core: Boolean, tags: List<String> = emptyList()) {
         val trimmed = title.trim()
