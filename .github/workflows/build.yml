@@ -214,6 +214,20 @@ jobs:
           check_size lib/arm64-v8a/libllama.so        5000000 "llama.cpp was not fetched" || status=1
           check_size lib/arm64-v8a/libkarin_whisper.so 200000 "whisper.cpp was not found by engine-speech/CMakeLists" || status=1
           check_size lib/arm64-v8a/libkarin_tdjson.so   20000 "libtdjson.so was not found by app/CMakeLists" || status=1
+
+          # The same guarantees for the APK a person actually installs.
+          REL=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          if [ -n "$REL" ]; then
+            unzip -l "$REL" | grep -i "lib/arm64-v8a/" > apk-libs-release.txt || true
+            cat apk-libs-release.txt
+            rel_size() { awk -v f="$1" '$4==f {print $1}' apk-libs-release.txt; }
+            [ "${rel_size lib/arm64-v8a/libkarin_whisper.so:-0}" -gt 1000000 ] || \
+              { echo "::error::release APK has no real whisper bridge"; status=1; }
+            [ "${rel_size lib/arm64-v8a/libtdjson.so:-0}" -gt 1000000 ] || \
+              { echo "::error::release APK has no real TDLib"; status=1; }
+          else
+            echo "::warning::no release APK to inspect"
+          fi
           exit $status
 
       # Signing must be proved, not assumed: an unsigned "release" APK would be useless for updates
