@@ -4,7 +4,7 @@ project(karin_tdjson CXX)
 # libtdjson.so is produced by .github/workflows/tdlib.yml and restored into native/tdlib/prebuilt.
 # When it is missing the module still builds — as a stub that reports available=false — so the main
 # APK never depends on a 30-minute native build having succeeded.
-set(TDLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/tdlib")
+set(TDLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/tdlib")
 set(TDLIB_PREBUILT "${TDLIB_ROOT}/prebuilt/${CMAKE_ANDROID_ARCH_ABI}/libtdjson.so")
 
 if(EXISTS "${TDLIB_PREBUILT}")

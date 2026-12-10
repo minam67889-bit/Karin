@@ -98,6 +98,26 @@ jobs:
           grep -q "libllama.so" /tmp/libs.txt || { echo "::error::libllama.so missing — stub was built instead of llama.cpp"; exit 1; }
           echo "native engine linked against llama.cpp"
 
+      # Stub libraries are the silent failure mode: the APK installs, the tab opens, nothing works.
+      # These assertions turn that into a red build (KI-28, KI-31).
+      - name: Assert the native libraries are real
+        run: |
+          set -euo pipefail
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -i "lib/arm64-v8a/" > apk-libs.txt || true
+          cat apk-libs.txt
+          check_size() { # file minimum_bytes label
+            local size
+            size=$(awk -v f="$1" '$4==f {print $1}' apk-libs.txt)
+            [ -n "$size" ] || { echo "::error::$1 is missing from the APK"; return 1; }
+            [ "$size" -ge "$2" ] || { echo "::error::$1 is $size bytes, expected >= $2 (this is the stub: $3)"; return 1; }
+            echo "ok $1 = $size bytes"
+          }
+          status=0
+          check_size lib/arm64-v8a/libllama.so        5000000 "llama.cpp was not fetched" || status=1
+          check_size lib/arm64-v8a/libkarin_whisper.so 200000 "whisper.cpp was not found by engine-speech/CMakeLists" || status=1
+          check_size lib/arm64-v8a/libkarin_tdjson.so   20000 "libtdjson.so was not found by app/CMakeLists" || status=1
+          exit $status
+
       - name: Report native build
         if: always() && steps.native_build.outcome != ''
         continue-on-error: true
@@ -154,9 +174,29 @@ jobs:
       - name: Verify signing
         if: always()
         continue-on-error: true
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KARIN_KEYSTORE_PASSWORD: ${{ secrets.KARIN_KEYSTORE_PASSWORD }}
+          KARIN_KEY_PASSWORD: ${{ secrets.KARIN_KEY_PASSWORD }}
         run: |
           set +e
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          {
+            echo "--- SIGNING_KEY shape (no content) ---"
+            if [ -z "${SIGNING_KEY:-}" ]; then
+              echo "SIGNING_KEY: absent"
+            else
+              echo "SIGNING_KEY: ${#SIGNING_KEY} characters"
+              printf '%s' "$SIGNING_KEY" | base64 -d > /tmp/signing-key.bin 2>/dev/null && {
+                echo "base64: decodable, $(stat -c%s /tmp/signing-key.bin) bytes"
+                head -c 1 /tmp/signing-key.bin | od -An -c | head -1 | sed 's/^/first byte: /'
+                if head -c 1 /tmp/signing-key.bin | grep -q '{'; then echo "shape: JSON blob"; else echo "shape: binary (PKCS#12 expected)"; fi
+              } || echo "base64: NOT decodable (the secret is probably the raw file, not its base64)"
+            fi
+            echo "KARIN_KEYSTORE_PASSWORD set: $([ -n "${KARIN_KEYSTORE_PASSWORD:-}" ] && echo yes || echo no)"
+            echo "KARIN_KEY_PASSWORD set: $([ -n "${KARIN_KEY_PASSWORD:-}" ] && echo yes || echo no)"
+          } > signing-shape.txt 2>&1
+          cat signing-shape.txt
           APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
           {
             echo "apksigner: ${APKSIGNER:-not found}"
@@ -167,9 +207,9 @@ jobs:
             echo "--- debug apk ---"
             DEBUG_APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
             [ -n "$APKSIGNER" ] && [ -n "$DEBUG_APK" ] && "$APKSIGNER" verify --print-certs "$DEBUG_APK"
-          } > signing-report.txt 2>&1
+          } >> signing-report.txt 2>&1
           cat signing-report.txt
-          mkdir -p ci-logs && cp signing-report.txt ci-logs/
+          mkdir -p ci-logs && cp signing-report.txt signing-shape.txt apk-libs.txt ci-logs/ 2>/dev/null || cp signing-report.txt ci-logs/
           ( cd ci-logs && git init -q . 2>/dev/null; git add -A; git -c user.name=ci -c user.email=ci@karin.local commit -q -m "signing report $GITHUB_RUN_ID" || true
             git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs ) || true
 
@@ -341,7 +381,10 @@ jobs:
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
           REL=$(ls dist-release/*.apk 2>/dev/null | head -1)
           if [ -n "$REL" ]; then
-            REL_NAME="karin-m1-${SHORT_SHA}-release.apk"
+            case "$REL" in
+              *unsigned*) REL_NAME="karin-m1-${SHORT_SHA}-release-UNSIGNED.apk" ;;
+              *) REL_NAME="karin-m1-${SHORT_SHA}-release.apk" ;;
+            esac
             mv "$REL" "dist/$REL_NAME"
             echo "release_name=$REL_NAME" >> "$GITHUB_OUTPUT"
             echo "release_sha=$(sha256sum "dist/$REL_NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

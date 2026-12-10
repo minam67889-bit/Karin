@@ -3,7 +3,7 @@ project(karin_whisper CXX)
 
 # whisper.cpp is fetched by scripts/fetch-native.sh at a pinned commit. When it is absent the module
 # still builds — as a stub that reports available = false — so a Kotlin-only build never needs it.
-set(WHISPER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/whisper.cpp")
+set(WHISPER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/whisper.cpp")
 
 if(EXISTS "${WHISPER_DIR}/CMakeLists.txt")
     message(STATUS "karin_whisper: building against whisper.cpp")
