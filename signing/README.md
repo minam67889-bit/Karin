@@ -11,6 +11,21 @@ produced with them, so nothing installed depends on the old certificate).
 | `keystore.properties` | the same passwords/filename, for local `gradle :app:assembleRelease` | no |
 | `SIGNING_KEY.txt` | one line: base64 of `{"keystore": …, "storePassword": …, "keyPassword": …, "alias": "karin"}` — exactly what the `SIGNING_KEY` Actions secret must contain | no |
 | `keystore.sha256` | sha256 of the `.p12`, so any future copy can be checked | no |
+| `karin-release.p12.enc` | the same keystore, AES-256-CBC (PBKDF2-SHA256, 200k iterations) under the store password — so the key survives a wiped workspace without ever being readable from the repository | **yes** |
+
+## Recovering the key from git (when this folder is gone again)
+
+The `.enc` file is useless without the password, and the password lives in the `SIGNING_KEY` secret
+(`storePassword` inside the JSON blob). With it:
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+  -in signing/karin-release.p12.enc -out signing/karin-release.p12 -pass pass:<storePassword>
+sha256sum -c signing/keystore.sha256      # must print OK before using it
+```
+
+That is the difference between "the key is backed up" and "the key is gone": the encrypted copy is in
+git, the password is in the secret, and neither alone is enough.
 
 ## The one action only the owner can take
 
