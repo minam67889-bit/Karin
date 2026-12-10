@@ -94,7 +94,8 @@ Java_app_karin_engine_llm_NativeBridge_nativeLoadModel(JNIEnv* env, jobject, jst
     const std::string model_path = jstr(env, path);
     auto mparams = llama_model_default_params();
     mparams.n_gpu_layers = 0;      // CPU only: no GPU backend exists for Kirin (ADR-0002)
-    mparams.use_mmap = true;       // the model file is never copied into RAM
+    // The model file is never copied into RAM. At this pin `use_mmap` became `load_mode`.
+    mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
 
     g_model = llama_model_load_from_file(model_path.c_str(), mparams);
     if (!g_model) { set_error(1); LOGE("model load failed: %s", model_path.c_str()); return 1; }
