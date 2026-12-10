@@ -1,6 +1,5 @@
 package app.karin.app.chat
 
-import app.karin.app.memory.Card
 import app.karin.app.memory.CardStore
 import app.karin.app.speech.TranscriptRecord
 import app.karin.app.speech.TranscriptStore
@@ -9,34 +8,39 @@ import app.karin.common.Bilingual
 import app.karin.domain.port.TrustLabel
 
 /**
- * Which pieces of the owner's own life go into a prompt (D-073).
+ * One piece of the owner's life offered to the model, with the id an answer can cite.
+ */
+data class ContextHit(
+    val id: String,
+    val sourceLabel: String,
+    val text: String,
+    val trust: TrustLabel,
+    val score: Double,
+)
+
+/**
+ * Which of the owner's own records go into a prompt (D-073).
  *
- * This is the "main model gets its information" half of the product: the model itself is a stock GGUF
- * with no knowledge of this person, so everything it can honestly say about them comes from here.
+ * This is the "the main model gets its information" half of the product: the model itself is a stock
+ * GGUF with no knowledge of this person, so everything it can honestly say about them comes from here.
  *
- * Ranking is deliberately boring — term overlap, recency, kind — because it must be explainable when a
- * wrong answer is traced back. Embeddings come later, on top of the same interface.
+ * Ranking is deliberately boring — term overlap over the same Persian/English fold used everywhere
+ * else — because it must be explainable when a wrong answer is traced back. Embeddings come later,
+ * behind this same interface.
  */
 interface ContextRetriever {
 
-    data class Hit(
-        val id: String,
-        val sourceLabel: String,
-        val text: String,
-        val trust: TrustLabel,
-        val score: Double,
-    )
-
-    fun retrieve(query: String, limit: Int): List<Hit>
+    fun retrieve(query: String, limit: Int): List<ContextHit>
 
     object Empty : ContextRetriever {
-        override fun retrieve(query: String, limit: Int): List<Hit> = emptyList()
+        override fun retrieve(query: String, limit: Int): List<ContextHit> = emptyList()
     }
 }
 
 /**
- * Searches what actually exists on the phone: captured speech transcripts and synced Telegram
- * messages. Persian text is matched on normalised terms so «سلام» and «سَلام» find the same message.
+ * Searches what actually exists on the phone: captured speech transcripts, the owner's cards and
+ * synced Telegram messages. «سلام» and «سَلام» fold to the same term, so a Persian query finds a
+ * message typed with different diacritics.
  */
 class SessionRetriever(
     private val transcripts: TranscriptStore,
@@ -45,20 +49,20 @@ class SessionRetriever(
     private val recentWindowMs: Long = 30L * 24 * 60 * 60 * 1000,
 ) : ContextRetriever {
 
-    override fun retrieve(query: String, limit: Int): List<Hit> {
+    override fun retrieve(query: String, limit: Int): List<ContextHit> {
         val terms = Bilingual.searchTokens(query, limit = 12).toSet()
         if (terms.isEmpty()) return recent(limit)
 
-        val scored = mutableListOf<Hit>()
+        val scored = mutableListOf<ContextHit>()
 
-        for (card in cards.list()) {
-            val text = card.title + " " + card.body
+        for (card in cards.all()) {
+            val text = (card.title + " " + card.body).trim()
             val score = overlap(terms, text)
             if (score > 0) {
-                scored += ContextRetriever.Hit(
+                scored += ContextHit(
                     id = "card:${card.id}",
-                    sourceLabel = "card:${card.title}",
-                    text = text.trim(),
+                    sourceLabel = "card",
+                    text = text,
                     trust = TrustLabel.OBSERVED,
                     score = score + 0.5,   // the owner wrote this down on purpose
                 )
@@ -72,12 +76,12 @@ class SessionRetriever(
 
         val now = System.currentTimeMillis()
         for (message in telegram.messages().asReversed().take(1_000)) {
-            if (now - message.dateMs > recentWindowMs) continue
+            if (message.text.isBlank() || now - message.dateMs > recentWindowMs) continue
             val score = overlap(terms, message.text)
             if (score > 0) {
-                scored += ContextRetriever.Hit(
+                scored += ContextHit(
                     id = "tg:${message.chatId}:${message.id}",
-                    sourceLabel = "telegram:${message.direction.name.lowercase()}",
+                    sourceLabel = "telegram:" + (message.language ?: "mixed"),
                     text = message.text,
                     trust = TrustLabel.OBSERVED,
                     score = score,
@@ -88,11 +92,10 @@ class SessionRetriever(
         return scored.sortedByDescending { it.score }.take(limit)
     }
 
-    /** Empty query: the most recent things said, which is still better than no context at all. */
-    private fun recent(limit: Int): List<Hit> =
-        transcripts.list().take(limit).map { it.toHit(0.1) }
+    /** Empty query: the most recent speech, which is still better than no context at all. */
+    private fun recent(limit: Int): List<ContextHit> = transcripts.list().take(limit).map { it.toHit(0.1) }
 
-    private fun TranscriptRecord.toHit(score: Double): ContextRetriever.Hit = ContextRetriever.Hit(
+    private fun TranscriptRecord.toHit(score: Double): ContextHit = ContextHit(
         id = "speech:$segmentId",
         sourceLabel = "speech:" + (language ?: "mixed"),
         text = text,
@@ -106,7 +109,4 @@ class SessionRetriever(
         val hits = terms.count { it in words }
         return hits.toDouble() / terms.size
     }
-
-    @Suppress("unused")
-    private fun Card.headline(): String = title.ifBlank { body.take(40) }
 }

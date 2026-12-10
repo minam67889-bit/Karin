@@ -97,7 +97,8 @@ class ChatEngine(
                 trust = TrustLabel.OBSERVED,
             )
         }
-        val retrieved = runCatching { retriever.retrieve(query, limit = 6) }.getOrElse { emptyList() }
+        val retrieved: List<ContextHit> = runCatching { retriever.retrieve(query, limit = 6) }
+            .getOrElse { emptyList() }
         val extra = retrieved.map { hit ->
             ContextBlock(
                 id = hit.id,
