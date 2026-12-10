@@ -61,7 +61,7 @@ class TelegramController(
 
     fun sync() {
         scope.launch {
-            engine.syncRecent()
+            engine.sync()
             refresh()
         }
     }

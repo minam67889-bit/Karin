@@ -31,6 +31,14 @@ class CaptureController(
     var message by mutableStateOf<String?>(null)
         private set
 
+    /** Segment count waiting for whisper; refreshed with the list so the tab never lies about work. */
+    val pendingTranscription: Int get() = session.transcription.pendingCount()
+
+    val transcriptionProgress = session.transcription.state
+
+    var transcriptionMessage by mutableStateOf<String?>(null)
+        private set
+
     init {
         // The service writes segments on a background thread; this is the one place that notices.
         scope.launch {
@@ -67,4 +75,17 @@ class CaptureController(
     }
 
     fun onSegmentSaved() = refresh()
+
+    /**
+     * Speech → text, on demand (D-072). Runs on the session scope so it survives leaving the tab; the
+     * UI reads the same StateFlow for progress.
+     */
+    fun transcribe() {
+        transcriptionMessage = null
+        scope.launch {
+            val progress = session.transcription.transcribePending()
+            transcriptionMessage = progress.message
+            refresh()
+        }
+    }
 }

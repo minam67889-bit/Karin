@@ -6,6 +6,8 @@ import app.karin.app.chat.ChatEngine
 import app.karin.app.chat.ChatStore
 import app.karin.app.memory.CardStore
 import app.karin.app.model.ModelManager
+import app.karin.app.speech.TranscriptionQueue
+import app.karin.app.speech.TranscriptStore
 import app.karin.app.store.EncryptedJson
 import app.karin.app.telegram.TelegramStore
 import app.karin.crypto.BlobCipher
@@ -34,6 +36,11 @@ class AppSession(
     /** Speech segments (encrypted PCM until transcribed) — the always-on capture's landing zone. */
     val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
     val chatEngine = ChatEngine(graph.llmEngine, models)
+
+    val transcripts = TranscriptStore(json)
+
+    /** Speech → text. Owns the whisper context; one instance per session. */
+    val transcription = TranscriptionQueue(segments, transcripts, models, File(graph.dataDir, "models"))
 
     fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }

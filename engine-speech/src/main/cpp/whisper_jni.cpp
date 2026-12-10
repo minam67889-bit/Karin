@@ -1,0 +1,145 @@
+// JNI bridge to whisper.cpp (docs/AUDIO_PIPELINE.md, D-063).
+//
+// The model is opened once and kept for the session: whisper's context costs hundreds of megabytes to
+// load, so per-segment loading would make transcription pointless on a phone.
+//
+// Voice is multilingual on purpose. Two monolingual models cannot transcribe a sentence that changes
+// language in the middle, and the owner's conversations do exactly that; `language` is a hint from the
+// caller (Bilingual.languageHint) and empty means "detect per recording".
+#include <jni.h>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#if KARIN_WHISPER_REAL
+#include "whisper.h"
+#endif
+
+namespace {
+
+void append_escaped(std::string& out, const char* text) {
+    if (!text) return;
+    for (const char* p = text; *p; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        switch (c) {
+            case '"':  out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n";  break;
+            case '\r': out += "\\r";  break;
+            case '\t': out += "\\t";  break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                    out += buf;
+                } else {
+                    out += static_cast<char>(c);   // UTF-8 passes through untouched
+                }
+        }
+    }
+}
+
+std::string to_std(JNIEnv* env, jstring value) {
+    if (!value) return {};
+    const char* raw = env->GetStringUTFChars(value, nullptr);
+    std::string out(raw ? raw : "");
+    if (raw) env->ReleaseStringUTFChars(value, raw);
+    return out;
+}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_app_karin_engine_speech_WhisperNative_nativeIsReal(JNIEnv*, jobject) {
+#if KARIN_WHISPER_REAL
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
+JNIEXPORT jlong JNICALL
+Java_app_karin_engine_speech_WhisperNative_nativeLoad(JNIEnv* env, jobject, jstring path) {
+#if KARIN_WHISPER_REAL
+    const std::string model = to_std(env, path);
+    if (model.empty()) return 0;
+    auto params = whisper_context_default_params();
+    params.use_gpu = false;           // no GPU backend for Kirin (ADR-0002)
+    struct whisper_context* ctx = whisper_init_from_file_with_params(model.c_str(), params);
+    return reinterpret_cast<jlong>(ctx);
+#else
+    (void)env; (void)path;
+    return 0;
+#endif
+}
+
+JNIEXPORT void JNICALL
+Java_app_karin_engine_speech_WhisperNative_nativeFree(JNIEnv*, jobject, jlong handle) {
+#if KARIN_WHISPER_REAL
+    if (handle != 0) whisper_free(reinterpret_cast<struct whisper_context*>(handle));
+#else
+    (void)handle;
+#endif
+}
+
+/// Returns UTF-8 JSON: {"lang":"fa","segments":[{"t0":0,"t1":120,"text":"…"}]}, t in centiseconds.
+JNIEXPORT jbyteArray JNICALL
+Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
+        JNIEnv* env, jobject, jlong handle, jfloatArray samples, jint threads,
+        jstring languageHint, jstring initialPrompt) {
+#if KARIN_WHISPER_REAL
+    if (handle == 0 || !samples) return nullptr;
+    auto* ctx = reinterpret_cast<struct whisper_context*>(handle);
+
+    const jsize count = env->GetArrayLength(samples);
+    std::vector<float> pcm(static_cast<size_t>(count));
+    env->GetFloatArrayRegion(samples, 0, count, pcm.data());
+
+    auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.n_threads = threads > 0 ? threads : 4;
+    params.translate = false;
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_timestamps = false;
+    params.print_special = false;
+    params.no_context = true;              // every segment is independent (there is no dialogue here)
+    params.single_segment = false;
+
+    const std::string hint = to_std(env, languageHint);
+    const std::string prompt = to_std(env, initialPrompt);
+    params.language = hint.empty() ? "auto" : hint.c_str();
+    if (!prompt.empty()) params.initial_prompt = prompt.c_str();
+
+    if (whisper_full(ctx, params, pcm.data(), count) != 0) return nullptr;
+
+    std::string json = "{\"lang\":\"";
+    const char* lang = whisper_lang_str(whisper_full_lang_id(ctx));
+    append_escaped(json, lang ? lang : "?");
+    json += "\",\"segments\":[";
+
+    const int n = whisper_full_n_segments(ctx);
+    for (int i = 0; i < n; ++i) {
+        if (i > 0) json += ",";
+        json += "{\"t0\":";
+        json += std::to_string(whisper_full_get_segment_t0(ctx, i));
+        json += ",\"t1\":";
+        json += std::to_string(whisper_full_get_segment_t1(ctx, i));
+        json += ",\"text\":\"";
+        append_escaped(json, whisper_full_get_segment_text(ctx, i));
+        json += "\"}";
+    }
+    json += "]}";
+
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(json.size()));
+    env->SetByteArrayRegion(out, 0, static_cast<jsize>(json.size()),
+                            reinterpret_cast<const jbyte*>(json.data()));
+    return out;
+#else
+    (void)env; (void)handle; (void)samples; (void)threads; (void)languageHint; (void)initialPrompt;
+    return nullptr;
+#endif
+}
+
+}  // extern "C"

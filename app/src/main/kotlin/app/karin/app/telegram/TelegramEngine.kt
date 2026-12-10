@@ -4,12 +4,17 @@ import app.karin.telegram.AuthState
 import app.karin.telegram.AuthStep
 import app.karin.telegram.TdRequests
 import app.karin.telegram.TelegramAuth
+import app.karin.telegram.ChatKind
+import app.karin.telegram.ChatSyncState
+import app.karin.telegram.SyncAction
+import app.karin.telegram.SyncPlanner
 import app.karin.telegram.TelegramChat
 import app.karin.telegram.TelegramMapping
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +43,7 @@ class TelegramEngine(
     private val store: TelegramStore,
     private val filesDir: File,
 ) {
+    private val planner = SyncPlanner()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var client: TdClient? = null
     private var authJob: Job? = null
@@ -116,6 +122,14 @@ class TelegramEngine(
                 _auth.value = _auth.value.copy(error = "$code $text")
                 _busy.value = false
             }
+            "updateNewMessage" -> {
+                // Live messages arrive while the app is open: store them immediately, so a chat is
+                // searchable seconds after it happens, not after the next full sync.
+                TelegramMapping.fromUpdate(update.toString())?.let { message ->
+                    store.merge(listOf(message), chat = null, nowMs = System.currentTimeMillis())
+                    _messageCount.value = store.messages().size
+                }
+            }
             "updateNewChat" -> Unit   // chat list is read on demand during sync
         }
     }
@@ -142,40 +156,118 @@ class TelegramEngine(
     }
 
     /**
-     * Fetches the newest slice of the top chats. This is the "useful in minutes" pass from the sync
-     * planner: deep backfill is deliberately a separate, slower job.
+     * Sync driven by [SyncPlanner] (docs/TELEGRAM_INTEGRATION.md §4): recent slice of every active
+     * chat first, then older pages, with flood-waits respected instead of hammering Telegram.
+     *
+     * Each iteration is one server call; the loop stops when the planner says Idle or the budget is
+     * spent. Progress is written to the store as it goes, so stopping halfway keeps what was fetched.
      */
-    suspend fun syncRecent(maxChats: Int = 20, perChat: Int = 100): Int {
+    suspend fun sync(maxSteps: Int = 40, perChat: Int = 100): Int {
         val client = client ?: return 0
         if (!_auth.value.isLoggedIn) {
             log("not logged in yet")
             return 0
         }
         _busy.value = true
-        var added = 0
+        var stored = 0
         try {
-            val chatsResponse = client.send(parse(TdRequests.getChats(maxChats)))
-            val chatIds = extractChatIds(chatsResponse)
-            log("chat list: ${chatIds.size} chat(s)")
-            for (chatId in chatIds.take(maxChats)) {
-                val chatResponse = client.send(parse(TdRequests.getChat(chatId)))
-                val chat: TelegramChat? = chatResponse?.let { TelegramMapping.chatFrom(it.toString()) }
-                val history = client.send(parse(TdRequests.getChatHistory(chatId, limit = perChat)))
-                if (history == null) {
-                    log("chat $chatId: no answer")
-                    continue
-                }
-                val messages = TelegramMapping.fromHistoryPage(history.toString())
-                added += store.merge(messages, chat, nowMs = System.currentTimeMillis())
-                _messageCount.value = store.messages().size
-                log("chat ${chat?.title ?: chatId}: +${messages.size} message(s)")
+            val listResponse = client.send(parse(TdRequests.getChats(100)))
+            val chatIds = extractChatIds(listResponse)
+            log("chat list: ${chatIds.size}")
+
+            // Known chats keep their cursors; new ones start empty and get the recent slice.
+            val states = linkedMapOf<Long, ChatSyncState>()
+            for (chatId in chatIds) {
+                val known = store.chats().firstOrNull { it.id == chatId }
+                states[chatId] = ChatSyncState(
+                    chatId = chatId.toString(),
+                    kind = ChatKind.PRIVATE,
+                    lastMessageAtMs = known?.newestMessageMs ?: 0,
+                    recentSliceDone = (known?.messageCount ?: 0) > 0,
+                )
             }
-            log("sync done, +$added message(s)")
+            if (states.isEmpty()) {
+                log("no chats to sync")
+                return 0
+            }
+
+            var steps = 0
+            while (steps < maxSteps) {
+                val action = planner.next(states.values.toList(), System.currentTimeMillis())
+                when (action) {
+                    is SyncAction.Idle -> {
+                        log("sync complete: +$stored message(s)")
+                        break
+                    }
+                    is SyncAction.Wait -> {
+                        val waitMs = (action.untilMs - System.currentTimeMillis()).coerceIn(0, 60_000)
+                        log("server asked to wait: ${action.reason} (${waitMs / 1000}s)")
+                        delay(waitMs)
+                        break
+                    }
+                    is SyncAction.FetchRecent -> {
+                        val chatId = action.chatId.toLongOrNull() ?: break
+                        stored += fetch(client, chatId, fromMessageId = 0, limit = action.limit, states)
+                    }
+                    is SyncAction.FetchOlder -> {
+                        val chatId = action.chatId.toLongOrNull() ?: break
+                        stored += fetch(client, chatId, fromMessageId = action.fromMessageId, limit = action.limit, states)
+                    }
+                }
+                steps++
+            }
+            _messageCount.value = store.messages().size
         } catch (t: Throwable) {
             log("sync failed: ${t.message ?: t::class.simpleName}")
         } finally {
             _busy.value = false
         }
+        return stored
+    }
+
+    /** One page. Updates the chat's cursor so the planner makes progress instead of looping. */
+    private suspend fun fetch(
+        client: TdClient,
+        chatId: Long,
+        fromMessageId: Long,
+        limit: Int,
+        states: MutableMap<Long, ChatSyncState>,
+    ): Int {
+        val history = client.send(parse(TdRequests.getChatHistory(chatId, fromMessageId, limit)))
+            ?: run {
+                states[chatId] = states.getValue(chatId).copy(consecutiveErrors = states.getValue(chatId).consecutiveErrors + 1)
+                log("chat $chatId: no answer")
+                return 0
+            }
+        val error = history["@type"]?.jsonPrimitive?.content
+        if (error == "error") {
+            val code = history["code"]?.jsonPrimitive?.longOrNull ?: 0
+            val message = history["message"]?.jsonPrimitive?.content ?: ""
+            val floodSeconds = FLOOD_WAIT.find(message)?.groupValues?.get(1)?.toLongOrNull()
+            val current = states.getValue(chatId)
+            states[chatId] = if (floodSeconds != null) {
+                log("flood wait ${floodSeconds}s on chat $chatId")
+                current.copy(floodWaitUntilMs = System.currentTimeMillis() + floodSeconds * 1000)
+            } else {
+                log("chat $chatId error $code: $message")
+                current.copy(consecutiveErrors = current.consecutiveErrors + 1)
+            }
+            return 0
+        }
+
+        val messages = TelegramMapping.fromHistoryPage(history.toString())
+        val chat = store.chats().firstOrNull { it.id == chatId }?.let {
+            TelegramChat(it.id, it.title, runCatching { ChatKind.valueOf(it.kind) }.getOrDefault(ChatKind.PRIVATE))
+        }
+        val added = store.merge(messages, chat, nowMs = System.currentTimeMillis())
+        val current = states.getValue(chatId)
+        states[chatId] = current.copy(
+            recentSliceDone = current.recentSliceDone || fromMessageId == 0L,
+            oldestLoadedMsgId = messages.minOfOrNull { it.id } ?: current.oldestLoadedMsgId,
+            fullyBackfilled = messages.isEmpty(),
+            consecutiveErrors = 0,
+        )
+        if (added > 0) log("chat $chatId: +$added")
         return added
     }
 
@@ -194,6 +286,7 @@ class TelegramEngine(
     }
 
     companion object {
+        private val FLOOD_WAIT = Regex("""FLOOD_WAIT_(\d+)""")
         private val json = Json { ignoreUnknownKeys = true }
 
         private fun parse(raw: String): JsonObject =

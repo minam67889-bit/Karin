@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +120,20 @@ fun CaptureScreen(controller: CaptureController) {
             controller.message?.let { Hint(it) }
             Hint("Audio is deleted the moment it is transcribed; until the speech engine ships, " +
                 "segments stay encrypted for 24 h and are then purged.")
+        }
+
+        val transcription by controller.transcriptionProgress.collectAsState()
+        SectionCard("Speech → text") {
+            KeyValue("Waiting for whisper", controller.pendingTranscription.toString())
+            KeyValue("Transcribed", transcription.done.toString())
+            if (transcription.running) Hint("working… ${transcription.pending} left")
+            controller.transcriptionMessage?.let { Hint(it) }
+            Button(
+                onClick = { controller.transcribe() },
+                enabled = !transcription.running && controller.pendingTranscription > 0,
+            ) { Text("Transcribe now") }
+            Hint("Needs a multilingual whisper .bin imported in the Chat tab's model menu. " +
+                "Audio is deleted as soon as its text exists.")
         }
 
         Text("Segments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

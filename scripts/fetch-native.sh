@@ -22,5 +22,7 @@ clone_pin() { # name, url, commit
 
 clone_pin llama   https://github.com/ggml-org/llama.cpp 5e01c729d7460409158a8b3c7e97c2056106d4de
 clone_pin hnswlib https://github.com/nmslib/hnswlib    ca426729609b3221563047ceb269cc1213e0d376
+# Speech: multilingual only (D-063). Pinned because whisper.cpp's full-params struct is not stable.
+clone_pin whisper.cpp https://github.com/ggml-org/whisper.cpp 96ec4d9823e9d0211944172da35f9f29134af990
 
-echo "Done. Rebuild with: gradle :engine-llm:assembleDebug"
+echo "Done. Rebuild with: gradle :engine-llm:assembleDebug :engine-speech:assembleDebug -Pkarin.native=true"

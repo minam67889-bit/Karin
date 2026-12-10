@@ -79,6 +79,21 @@ class SegmentSpool(
         shorts
     }.getOrNull()
 
+    /**
+     * Marks a segment as transcribed and drops its audio in the same write: once the text exists the
+     * PCM is evidence nobody needs, and keeping it would make "delete the audio" a lie (D-067).
+     */
+    fun markTranscribed(id: String, language: String?): Boolean {
+        val all = list()
+        val record = all.firstOrNull { it.id == id } ?: return false
+        val updated = all.map { if (it.id == id) it.copy(transcribed = true, language = language) else it }
+        store.write(index, serializer, updated)
+        File(audioDir, "${record.id}.pcm").delete()
+        return true
+    }
+
+    fun pendingTranscription(): List<SegmentRecord> = list().filter { !it.transcribed }
+
     /** Deletes the audio and the record together — a record without its PCM is a lie in the list. */
     fun delete(id: String) {
         File(audioDir, "$id.pcm").delete()

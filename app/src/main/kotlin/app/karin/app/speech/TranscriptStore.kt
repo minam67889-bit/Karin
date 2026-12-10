@@ -1,0 +1,41 @@
+package app.karin.app.speech
+
+import app.karin.app.store.EncryptedJson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+
+/**
+ * The transcripts. This is the record the memory layer will cite — the audio was only evidence and is
+ * already deleted (D-067). `language` is the language whisper detected, or null when the segment mixed
+ * two languages and no single tag was honest (D-062).
+ */
+@Serializable
+data class TranscriptRecord(
+    val segmentId: String,
+    val text: String,
+    val language: String? = null,
+    val modelId: String,
+    val startMs: Long,
+    val endMs: Long,
+    val createdAt: Long,
+    val edited: Boolean = false,
+)
+
+class TranscriptStore(private val store: EncryptedJson) {
+    private val name = "transcripts.json"
+    private val serializer = ListSerializer(TranscriptRecord.serializer())
+
+    fun list(): List<TranscriptRecord> = store.read(name, serializer, emptyList()).sortedByDescending { it.startMs }
+
+    fun find(segmentId: String): TranscriptRecord? = list().firstOrNull { it.segmentId == segmentId }
+
+    fun save(record: TranscriptRecord) {
+        store.write(name, serializer, list().filterNot { it.segmentId == record.segmentId } + record)
+    }
+
+    fun delete(segmentId: String) {
+        store.write(name, serializer, list().filterNot { it.segmentId == segmentId })
+    }
+
+    fun totalCharacters(): Int = list().sumOf { it.text.length }
+}

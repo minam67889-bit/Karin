@@ -20,3 +20,8 @@ native/llama/
 native/hnswlib/
 native/sherpa-onnx/
 native/*.commit
+
+# Signing material never enters git (the repository is public)
+signing/*.p12
+signing/*.jks
+signing/keystore.properties

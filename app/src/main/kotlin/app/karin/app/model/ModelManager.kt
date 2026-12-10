@@ -8,6 +8,12 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 import java.security.MessageDigest
 
+/**
+ * What a file in the model directory is for. One manager, several kinds: the owner imports a file and
+ * the app must not treat a whisper `.bin` as a chat model (or worse, load it into llama.cpp).
+ */
+enum class ModelKind { LLM, ASR }
+
 @Serializable
 data class ModelEntry(
     val id: String,
@@ -18,7 +24,14 @@ data class ModelEntry(
     /** ChatML / LLAMA3 / PLAIN — wrong template = fluent nonsense (D-054). */
     val template: String = "CHATML",
     val contextSize: Int = 4096,
-)
+    /** LLM (`.gguf`) or ASR (whisper `.bin`). Defaults to LLM for entries imported before this field. */
+    val kind: String = "LLM",
+    /** Whisper profiles: "tiny" | "base" | "small" | "medium" | "large-v3-turbo", for the UI only. */
+    val profile: String? = null,
+) {
+    val modelKind: ModelKind get() = runCatching { ModelKind.valueOf(kind) }.getOrDefault(ModelKind.LLM)
+    val isMultilingualWhisper: Boolean get() = modelKind == ModelKind.ASR && !fileName.contains(".en.")
+}
 
 /**
  * GGUF files the user brought themselves. No download, no bundled weights: the model licence is
@@ -53,8 +66,10 @@ class ModelManager(
 
     /** Copies the picked document, hashing as it goes. Cancellation-safe: temp file is removed. */
     fun import(uri: Uri, displayName: String?, onProgress: (copied: Long, total: Long) -> Unit): Result<ModelEntry> = runCatching {
-        require(displayName.isNullOrBlank() || displayName.endsWith(".gguf", ignoreCase = true)) {
-            "only .gguf files are supported"
+        val name = displayName ?: ""
+        val isWhisper = name.endsWith(".bin", ignoreCase = true) && !name.contains(".en.", ignoreCase = true)
+        require(isWhisper || name.isBlank() || name.endsWith(".gguf", ignoreCase = true)) {
+            "expected a .gguf chat model, or a multilingual whisper .bin (English-only .en models are refused)"
         }
         modelsDir.mkdirs()
         val target = File(modelsDir, (displayName ?: "model-${System.currentTimeMillis()}.gguf").substringAfterLast('/'))
@@ -86,8 +101,17 @@ class ModelManager(
             sha256 = sha,
             sizeBytes = copied,
             importedAt = System.currentTimeMillis(),
+            kind = if (isWhisper) ModelKind.ASR.name else ModelKind.LLM.name,
+            profile = if (isWhisper) whisperProfileOf(target.name) else null,
         )
         store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)
         entry
     }
+
+    fun byKind(kind: ModelKind): List<ModelEntry> = list().filter { it.modelKind == kind }
+
+    /** "ggml-large-v3-turbo-q5_0.bin" → "large-v3-turbo"; unknown names keep their full name. */
+    fun whisperProfileOf(fileName: String): String = listOf("large-v3-turbo", "large-v3", "medium", "small", "base", "tiny")
+        .firstOrNull { fileName.contains(it, ignoreCase = true) }
+        ?: fileName.substringBeforeLast('.')
 }
