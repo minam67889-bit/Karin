@@ -61,7 +61,7 @@ class TelegramStore(private val store: EncryptedJson) {
      * duplicate it. Keeps the store bounded by [maxMessages], oldest first to be dropped.
      */
     fun merge(incoming: List<TelegramMessage>, chat: TelegramChat?, nowMs: Long, maxMessages: Int = 50_000): Int {
-        val existing = messages().associateBy { it.id }
+        val existing = messages().associateBy { it.id }.toMutableMap()
         var added = 0
         for (message in incoming) {
             if (existing.containsKey(message.id)) continue
