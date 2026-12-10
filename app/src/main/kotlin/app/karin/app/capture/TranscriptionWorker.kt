@@ -39,7 +39,7 @@ class TranscriptionWorker(
                 session.transcription.release()
                 Result.success()
             } else {
-                val progress = session.transcription.transcribePending(maxSegments = OUTPUT_DATA_MAX)
+                val progress = session.transcription.transcribePending(maxWindows = OUTPUT_DATA_MAX)
                 session.transcription.release()
                 setProgress(workDataOf(progress.done, progress.failed, session.transcription.pendingCount()))
                 if (progress.failed > 0 && progress.done == 0) Result.retry() else Result.success()
@@ -57,7 +57,7 @@ class TranscriptionWorker(
 
     companion object {
         const val NAME = "karin-transcription"
-        private const val OUTPUT_DATA_MAX = 12
+        private const val OUTPUT_DATA_MAX = 3
 
         /** Periodic, six-hourly, keeping the existing schedule across app restarts. */
         fun schedule(context: Context) {
