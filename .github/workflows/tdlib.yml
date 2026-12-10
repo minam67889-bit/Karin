@@ -57,8 +57,9 @@ jobs:
             ~/td/openssl-out
           key: tdlib-${{ env.TD_TAG }}-${{ env.OSSL_TAG }}-${{ env.NDK }}
 
-      - name: Install ninja
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      # gperf generates TDLib's MIME tables on the host; the TDLib Android docs require it.
+      - name: Install build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build gperf
 
       - name: Fetch sources
         run: |
@@ -66,6 +67,19 @@ jobs:
           mkdir -p ~/td
           [ -d ~/td/openssl/.git ] || git clone --depth 1 --branch "$OSSL_TAG" https://github.com/openssl/openssl ~/td/openssl
           [ -d ~/td/td/.git ] || git clone --depth 1 --branch "$TD_TAG" https://github.com/tdlib/td ~/td/td
+
+      # TDLib generates C++ sources (MIME tables, API glue) with a host-built tool. Cross-compiling
+      # straight away leaves those files missing and the build dies on "no such file or directory:
+      # …/tdutils/generate/auto/mime_type_to_extension.cpp" (run 48540988724). This is exactly the
+      # order example/android/build-tdlib.sh uses: generate on the host first, then cross-compile.
+      - name: Generate TDLib sources on the host
+        run: |
+          exec > >(tee -a "$HOME/build.log") 2>&1
+          set -euo pipefail
+          cd ~/td
+          cmake -S td -B gen -DCMAKE_BUILD_TYPE=Release -DTD_GENERATE_SOURCE_FILES=ON
+          cmake --build gen -j"$(nproc)"
+          ls -l td/tdutils/generate/auto/ | head -5
 
       - name: Build OpenSSL for android-arm64
         run: |
@@ -116,7 +130,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p pkg/prebuilt/arm64-v8a pkg/td/telegram
-          cp "$(find ~/td/build -name 'libtdjson.so' | head -1)" pkg/prebuilt/arm64-v8a/
+          SO=$(find ~/td/build -name 'libtdjson.so' | head -1)
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          "$STRIP" --strip-debug --strip-unneeded "$SO" -o pkg/prebuilt/arm64-v8a/libtdjson.so
+          ls -lh pkg/prebuilt/arm64-v8a/libtdjson.so
           cp ~/td/td/td/telegram/td_json_client.h pkg/td/telegram/
           tar czf tdlib-arm64.tar.gz -C pkg .
           ls -lh tdlib-arm64.tar.gz
