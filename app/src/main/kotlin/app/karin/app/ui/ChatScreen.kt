@@ -1,0 +1,178 @@
+package app.karin.app.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.karin.app.chat.ChatController
+
+@Composable
+fun ChatScreen(controller: ChatController) {
+    var input by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) controller.importModel(uri, uri.lastPathSegment)
+    }
+
+    val conversation = controller.current
+    val messages = conversation?.messages.orEmpty()
+
+    LaunchedEffect(messages.size, controller.streamingText) {
+        if (messages.isNotEmpty() || controller.streamingText.isNotEmpty()) {
+            val last = messages.size - 1 + if (controller.streamingText.isNotEmpty()) 1 else 0
+            runCatching { listState.animateScrollToItem(last.coerceAtLeast(0)) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        // ── model row ────────────────────────────────────────────────────────────
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(controller.selectedModel?.id?.take(28) ?: "Import a .gguf model", maxLines = 1)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    controller.models.forEach { model ->
+                        DropdownMenuItem(
+                            text = { Text("${model.id}  ·  ${model.template}") },
+                            onClick = { controller.selectModel(model.id); menuOpen = false },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("＋ Import .gguf from storage") },
+                        onClick = { menuOpen = false; picker.launch(arrayOf("*/*")) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("New conversation") },
+                        onClick = { menuOpen = false; controller.newConversation() },
+                    )
+                }
+            }
+            TextButton(onClick = { controller.newConversation() }) { Text("New") }
+        }
+
+        controller.importProgress?.let { Hint("importing… ${(it * 100).toInt()}%") }
+        controller.status?.let { Hint(it) }
+        controller.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 12.dp))
+        }
+
+        // ── messages ─────────────────────────────────────────────────────────────
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (messages.isEmpty() && controller.streamingText.isEmpty()) {
+                item {
+                    Text(
+                        "Nothing yet.\n\n1) Import a .gguf model from storage (Qwen2.5-3B-Instruct Q4_K_M or similar)\n" +
+                            "2) Ask something.\n\nEverything runs on this phone; there is no network path in this build.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
+            }
+            items(messages) { message ->
+                val isUser = message.role == "user"
+                Box(
+                    Modifier.fillMaxWidth(),
+                    contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart,
+                ) {
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isUser) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            )
+                            .padding(10.dp)
+                            .fillMaxWidth(0.92f),
+                    ) {
+                        Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                        if (!isUser && message.completionTokens > 0) {
+                            Text(
+                                "${message.completionTokens} tok · ${message.tokensPerSecond} tok/s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            if (controller.streamingText.isNotEmpty()) {
+                item {
+                    Column(
+                        Modifier.clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(10.dp).fillMaxWidth(0.92f),
+                    ) {
+                        Text(controller.streamingText, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+
+        // ── input ────────────────────────────────────────────────────────────────
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Ask…") },
+                maxLines = 4,
+            )
+            if (controller.busy) {
+                Button(onClick = { controller.stop() }) { Text("Stop") }
+            } else {
+                Button(
+                    enabled = input.isNotBlank() && controller.selectedModel != null,
+                    onClick = { val text = input; input = ""; controller.send(text) },
+                ) { Text("Send") }
+            }
+        }
+    }
+}

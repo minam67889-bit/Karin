@@ -1,0 +1,101 @@
+package app.karin.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.karin.app.memory.Card
+import app.karin.app.memory.CardsController
+
+private val KINDS = listOf("NOTE", "FACT", "PERSON", "DECISION", "IDEA")
+
+@Composable
+fun MemoryScreen(controller: CardsController) {
+    var kind by remember { mutableStateOf("NOTE") }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var core by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        OutlinedTextField(
+            value = controller.query,
+            onValueChange = controller::search,
+            label = { Text("Search memory (fa/en)") },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            singleLine = true,
+        )
+
+        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KINDS.forEach { k ->
+                        AssistChip(onClick = { kind = k }, label = { Text(k, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Details (optional)") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = core, onCheckedChange = { core = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("Always in the prompt (core)", style = MaterialTheme.typography.bodySmall)
+                        Hint("Keep this to short, durable facts. Budget: ~1200 characters.")
+                    }
+                    Button(
+                        enabled = title.isNotBlank(),
+                        onClick = {
+                            controller.add(kind, title, body, core)
+                            title = ""; body = ""; core = false
+                        },
+                    ) { Text("Save") }
+                }
+            }
+        }
+
+        Hint("${controller.cards.size} cards · ${controller.coreCount} core · stored encrypted on this device")
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(controller.visible) { card -> CardRow(card, controller) }
+        }
+    }
+}
+
+@Composable
+private fun CardRow(card: Card, controller: CardsController) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(card.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(card.kind.lowercase() + if (card.core) " · core" else "", style = MaterialTheme.typography.labelSmall)
+            }
+            if (card.body.isNotBlank()) Text(card.body, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { controller.toggleCore(card) }) {
+                    Text(if (card.core) "Unpin" else "Pin to prompt", style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = { controller.delete(card) }) {
+                    Text("Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}

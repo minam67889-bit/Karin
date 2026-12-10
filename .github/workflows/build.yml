@@ -85,13 +85,55 @@ jobs:
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
           retry gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
+      # Native compilation runs inside the same job on purpose: a second job re-resolves the
+      # whole plugin classpath and Maven Central answers HTTP 429 to this runner range (KI-16).
+      - name: Install NDK + CMake
+        id: ndk
+        continue-on-error: true
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1"
+
+      - name: Fetch pinned llama.cpp + hnswlib
+        id: fetch
+        continue-on-error: true
+        run: ./scripts/fetch-native.sh
+
+      - name: Build the native engine against llama.cpp
+        id: native_build
+        if: steps.ndk.outcome == 'success' && steps.fetch.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 2 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          # --offline: the dependency cache is already warm from the test step; going to the
+          # network again is what triggers Maven Central's 429 rate limit.
+          retry gradle :engine-llm:assembleDebug -Pkarin.native=true --offline --no-daemon --stacktrace 2>&1 | tee native.log
+          grep -q "karin_llm: building against llama.cpp" native.log || { echo "::error::stub was built instead of llama.cpp"; exit 1; }
+
+      - name: Report native build
+        if: always() && steps.native_build.outcome != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "**Native engine: ${{ steps.native_build.outcome }}**"
+            echo '```'
+            grep -E "karin_llm: (building|llama.cpp not found)" native.log || echo "(no CMake banner captured)"
+            grep -E "^BUILD (SUCCESSFUL|FAILED)" native.log || true
+            find engine-llm/build -name 'libkarin_llm.so' -printf '%p  %s bytes\n' 2>/dev/null | head -4
+            grep -E "error:|undefined reference|ld: " native.log | head -25 || true
+            echo '```'
+          } > native-result.md
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-result.md)" > /dev/null || true
+
       - name: Assemble debug APK
         id: apk
         continue-on-error: true
         run: |
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
-          retry gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee apk.log
+          retry gradle :app:assembleDebug -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --offline --no-daemon --stacktrace 2>&1 | tee apk.log
 
       - name: Report diagnostics to issue #1
         if: always()
@@ -171,47 +213,6 @@ jobs:
             { echo "**Build result on \`$GITHUB_SHA\`**"; echo; echo '```'; cat test-summary.txt || true; echo '```';               echo "APK job: ${{ steps.apk.outcome }} · tests job: ${{ steps.test.outcome }}"; } > summary.md
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat summary.md)" > /dev/null || true
           fi
-
-      # Native compilation runs inside the same job on purpose: a second job re-resolves the
-      # whole plugin classpath and Maven Central answers HTTP 429 to this runner range.
-      - name: Install NDK + CMake (native only)
-        id: ndk
-        continue-on-error: true
-        if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1"
-
-      - name: Fetch pinned llama.cpp + hnswlib
-        id: fetch
-        continue-on-error: true
-        if: contains(github.event.head_commit.message, '[native]') || (github.event_name == 'workflow_dispatch' && inputs.with_native)
-        run: ./scripts/fetch-native.sh
-
-      - name: Build engine-llm against real llama.cpp
-        id: native_build
-        if: steps.ndk.outcome == 'success' && steps.fetch.outcome == 'success'
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 2 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
-          retry gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee native.log
-
-      - name: Report native build
-        if: always() && steps.native_build.outcome != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          {
-            echo "**Native build: ${{ steps.native_build.outcome }}**"
-            echo '```'
-            grep -E "karin_llm: (building|llama.cpp not found)" native.log || echo "(no CMake banner captured)"
-            grep -E "^BUILD (SUCCESSFUL|FAILED)" native.log || true
-            find engine-llm/build -name 'libkarin_llm.so' -printf '%p  %s bytes\n' 2>/dev/null | head -4
-            grep -E "error:|undefined reference|ld: " native.log | head -25 || true
-            echo '```'
-          } > native-result.md
-          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-result.md)" > /dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()

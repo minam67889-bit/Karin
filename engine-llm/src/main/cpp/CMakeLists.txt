@@ -27,7 +27,12 @@ endif()
 
 add_library(karin_llm SHARED jni_bridge.cpp)
 target_compile_definitions(karin_llm PRIVATE KARIN_LLAMA_REAL=$<BOOL:${KARIN_LLAMA_REAL}>)
+target_compile_options(karin_llm PRIVATE -O2 -fexceptions -frtti)
+target_link_libraries(karin_llm PRIVATE android log)
 if(KARIN_LLAMA_REAL)
-    target_link_libraries(karin_llm PRIVATE llama ggml)
+    # ggml's backend registry is populated by static initialisers, so the static archives must be
+    # linked whole or the CPU backend silently disappears at runtime.
+    target_link_libraries(karin_llm PRIVATE
+        -Wl,--whole-archive llama ggml ggml-base ggml-cpu -Wl,--no-whole-archive)
 endif()
 target_link_libraries(karin_llm PRIVATE log)

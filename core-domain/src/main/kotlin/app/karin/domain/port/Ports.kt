@@ -53,7 +53,23 @@ public data class PromptRequest(
     val maxTokens: Int,
     val grammar: String? = null,
     val temperature: Double = 0.7,
+    val template: ChatTemplate = ChatTemplate.CHATML,
 )
+
+/**
+ * Prompt format. A 3B model fed the wrong template produces fluent nonsense, so the choice is a
+ * per-model setting the user can see (D-054) — not something inferred silently.
+ */
+public enum class ChatTemplate {
+    /** Qwen / Yi / most 2024+ instruct GGUFs. */
+    CHATML,
+
+    /** Llama 3.x instruct. */
+    LLAMA3,
+
+    /** Gemma / Mistral instruct (no special tokens; some builds embed their own). */
+    PLAIN,
+}
 
 /** A retrievable block. `id` is what the answer cites; `trust` decides how it is labelled. */
 public data class ContextBlock(

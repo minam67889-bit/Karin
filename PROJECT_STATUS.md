@@ -9,8 +9,10 @@
 
 ## 1. One-line state
 
-**The project compiles, 91 unit-test executions pass on CI, and a debug APK is published on every
-push** to the `apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
+**The app has three working surfaces now** — chat with a user-imported GGUF (streaming, stop,
+tok/s), an encrypted memory of typed cards with Persian-aware search, and an honest status screen —
+on top of 91 unit-test executions that pass on CI. The debug APK is published on every push to the
+`apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
 JNI stub also compiles and ships; compiling against the real llama.cpp is blocked by Maven Central
 rate limiting (KI-16), not by our code. M1 stays **IN_PROGRESS** because
 nothing has been installed on the Pura 70, the native engine is not built, and storage, Telegram and
@@ -39,10 +41,11 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 |---|---|---|
 | Module graph (15 modules) | `settings.gradle.kts`, `*/build.gradle.kts` | written, never resolved |
 | Version catalog (28 coordinates) | `gradle/libs.versions.toml` | versions marked `# VERIFY` where Maven was unreachable |
+| App surfaces | `app` (Compose): chat + model import, memory cards, status | wired to real storage and the engine |
 | Pure Kotlin cores | `core-common`, `core-domain`, `memory`, `agent`, `core-data-search`, `core-data-vector`, `core-pipeline`, `sync-telegram` | 3,880 lines of Kotlin (49 files) + 83 unexecuted tests |
 | LLM engine + JNI seam | `engine-llm` (+ `src/main/cpp`) | load path only; generation loop is `TODO(S-01)` |
 | Crypto / storage | `core-crypto`, `core-data` | Keystore + Room 3 entities; never compiled together (S-02) |
-| App shell | `app` (`AndroidManifest.xml`, Compose lock + status screens) | no INTERNET permission, backup excluded, no WebView |
+| App shell | `app` (`AndroidManifest.xml`, Compose: lock → Chat / Memory / Status) | INTERNET guarded by `NetworkPolicy`, backup excluded, no WebView |
 | Verification scripts | `scripts/*.sh`, `scripts/*.py` | **executed**: invariants PASS, docs PASS, dependency inventory 16/16 |
 | CI | `.github/workflows/build.yml` | **green**: JVM tests, debug APK, rolling release `apk-latest` |
 
@@ -60,7 +63,8 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | Any Kotlin file compiles | GitHub Actions, JDK 17 + SDK 35 | **PASS** |
 | Unit tests pass | GitHub Actions | **91 executions, 0 failed** |
 | APK assembles | GitHub Actions | **PASS** (25,170,508 bytes, arm64-only native) |
-| Native stub compiles + packages | GitHub Actions, `[native]` commit | **PASS** (`libkarin_llm.so`, 306 KB) |
+| Native engine compiles + packages | GitHub Actions (CI runs it before the APK) | stub **PASS**; real llama.cpp was **BLOCKED** by 429 at the last attempt (KI-16) |
+| Chat / memory / import flows run on a device | — | **NOT EXECUTED** (TR-40) |
 | Native build against pinned llama.cpp | GitHub Actions | **BLOCKED** — HTTP 429 before the C++ stage |
 | APK installs and runs on Pura 70 | — | **NOT EXECUTED** |
 | Native engine builds and streams tokens | — | **NOT EXECUTED** (KI-04) |

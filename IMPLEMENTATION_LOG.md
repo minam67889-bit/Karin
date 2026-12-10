@@ -225,3 +225,29 @@ M1); native compilation became opt-in (`-Pkarin.native=true`, stub CMake); `INTE
   the build job and can no longer block the release.
 
 Open for the next session: S-01 against a machine with a warm Gradle cache, then a device run.
+
+## 2026-12-09 · M1.12 — The app becomes usable: chat, model import, memory cards
+
+Trigger: the user's verdict was blunt and correct — the M1 shell had nothing to use. Also the
+instruction to study tested projects first, "especially mycelia", which produced
+`research/STAGE3_SIMILAR_APPS.md` and `ATTRIBUTIONS.md` (six projects, four licences, an explicit
+copy/nothing-copied table).
+
+Built:
+
+- **Real inference.** `jni_bridge.cpp` now loads a GGUF, tokenizes, prefills, samples through a
+  sampler chain (top-k → top-p → temp → dist, optional GBNF grammar), streams tokens, honours
+  cancellation, and holds back partial UTF-8 so Persian is not corrupted mid-code-point. Written
+  against the pinned `llama.h`, which was fetched and read for exact signatures (`llama_model_load_from_file`,
+  `llama_init_from_model`, `llama_token_to_piece(…, lstrip, special)`, `llama_vocab_is_eog`).
+- **Chat UI**: model picker, GGUF import from storage with progress, streaming reply, Stop, per-reply
+  token count and tok/s, new conversation, conversations persisted encrypted.
+- **Memory UI**: typed cards (note/fact/person/decision/idea), Persian-aware keyword search, "pin to
+  prompt" with a visible core budget. This works with **no model at all** — deliberately.
+- **Encrypted persistence**: AES-256-GCM JSON documents (D-053), atomic writes, corrupt document
+  falls back to the empty state instead of crashing.
+- **Status tab** reads the engine, the store sizes and the ABI rather than printing constants.
+
+Not verified: none of this has run on a device, and the native path has not yet compiled against
+llama.cpp in this environment (429 blocking, KI-16) — the CI step now builds it, offline-first,
+before assembling the APK.

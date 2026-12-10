@@ -167,3 +167,41 @@ The user authorised granting access where it is needed (TDLib). The permission i
 the packaging is honest about what the finished app needs, while `NetworkPolicy.isAllowed()` returns
 false for every purpose and no network stack is linked. `scripts/check-invariants.sh` fails if the
 permission exists without that guard file. Recorded as SF-12.
+
+### D-053 — Encrypted JSON documents instead of SQLCipher, until S-02 proves the database
+Chats, cards and the model registry are AES-256-GCM JSON files under the Keystore-wrapped key
+(`EncryptedJson`, atomic tmp+rename). Reasons: SQLCipher+Room has never compiled here (KI-02);
+plaintext storage is not an option; and the app must be *usable* now. Limits are explicit — whole
+file rewritten per change, conversation count capped at 200 — and M3 replaces it with the encrypted
+database, keeping the same repository interfaces.
+
+### D-054 — The chat template is a per-model, user-visible setting
+ChatML is the default (Qwen/Yi and most 2024+ instruct GGUFs), with Llama-3 and plain fallbacks.
+Rejected: Jinja templates from GGUF metadata via llama.cpp's `common` library (SmolChat does this),
+because it drags another static library into the ABI and hides a failure mode where a wrong template
+produces confident nonsense. A wrong choice is recoverable by the user in two taps.
+
+### D-055 — Model import copies the file; loading from the picker's fd is deferred
+Copy + SHA-256 while streaming, progress shown, `.part` file discarded on failure. ChatterUI's
+"use external model" mode (no copy) needs a `ParcelFileDescriptor` held for the model's lifetime;
+deferred so the first version cannot leak a descriptor or lose access mid-generation.
+
+### D-056 — Knowingly using `llama_batch_init` / `llama_decode` at the pinned commit
+They are marked deprecated at `5e01c72…` in favour of `llama_batch_ext_*` + `llama_process`.
+Migrating now would be untested code against an API with no examples at that pin; the deprecated
+functions are present and unchanged. Revisit when the pin moves.
+
+### D-057 — Typed cards + pinned "core" facts (the memory-tree trunk)
+Adopted from iva-agent (MIT, ideas only): raw first, derived second; a small core that is always in
+the prompt; typed cards (note/fact/person/decision/idea) instead of one undifferentiated notes pile.
+The core budget is enforced where the prompt is built (~1200 chars chosen in the UI), not by hope.
+
+### D-058 — No bundled model weights, ever
+The APK ships zero GGUF. The user imports their own file, sees its SHA-256, and the licence is
+between them and the model author. This keeps the APK under 30 MB, avoids the unverified-licence
+problem (L-06) and keeps the download honest.
+
+### D-059 — The UI states engine failure instead of hiding it
+If the native library is missing, the Status tab says "not loaded" and the chat reports
+`LLM_NATIVE_MISSING` — the same honest-failure rule as `UnavailableAsrEngine`. A silent "empty
+answer" would be indistinguishable from a broken model.

@@ -1,0 +1,32 @@
+package app.karin.app
+
+import android.content.Context
+import app.karin.app.chat.ChatEngine
+import app.karin.app.chat.ChatStore
+import app.karin.app.memory.CardStore
+import app.karin.app.model.ModelManager
+import app.karin.app.store.EncryptedJson
+import app.karin.crypto.BlobCipher
+import java.io.File
+
+/**
+ * Everything that only exists after the user unlocks: the data key, the encrypted documents and the
+ * engine. Kept separate from [AppGraph] so "locked" is a real state, not a flag somebody can forget
+ * to check — no session, no data, no engine.
+ */
+class AppSession(
+    private val context: Context,
+    graph: AppGraph,
+    dataKey: ByteArray,
+) {
+    private val dir = File(graph.dataDir, "store").apply { mkdirs() }
+    private val cipher = BlobCipher(dataKey.copyOf())
+    private val json = EncryptedJson(cipher, dir)
+
+    val models = ModelManager(context.applicationContext, json, File(graph.dataDir, "models").apply { mkdirs() })
+    val chats = ChatStore(json)
+    val cards = CardStore(json)
+    val chatEngine = ChatEngine(graph.llmEngine, models)
+
+    fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}

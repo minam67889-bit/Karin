@@ -3,15 +3,29 @@ package app.karin.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import app.karin.app.ui.HomeScreen
+import androidx.compose.ui.Modifier
+import app.karin.app.chat.ChatController
+import app.karin.app.memory.CardsController
+import app.karin.app.ui.ChatScreen
 import app.karin.app.ui.LockScreen
+import app.karin.app.ui.MemoryScreen
+import app.karin.app.ui.StatusScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -19,34 +33,69 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as KarinApplication).graph
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                KarinRoot(graph)
-            }
+            MaterialTheme(colorScheme = darkColorScheme()) { KarinRoot(graph) }
         }
     }
 }
 
 @Composable
 fun KarinRoot(graph: AppGraph) {
-    var unlocked by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<AppSession?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var unlocking by remember { mutableStateOf(false) }
 
-    if (!unlocked) {
+    val current = session
+    if (current == null) {
         LockScreen(
-            errorMessage = error,
+            errorMessage = if (unlocking) null else error,
             onUnlock = {
-                // Milestone 1: initialise the key hierarchy. The real path prompts for biometrics
-                // and returns a KeyStatus (Keystore interactions are unverified — TR-01).
-                val result = runCatching {
-                    kotlinx.coroutines.runBlocking { graph.keyProvider.initialise(passphrase = null, requireBiometric = false) }
+                if (unlocking) return@LockScreen
+                unlocking = true
+                error = null
+                scope.launch {
+                    graph.unlock().fold(
+                        onSuccess = { session = it },
+                        onFailure = { error = it.message ?: "unlock failed" },
+                    )
+                    unlocking = false
                 }
-                result.fold(
-                    onSuccess = { unlocked = true; error = null },
-                    onFailure = { error = it.message ?: "unlock failed" },
-                )
             },
         )
     } else {
-        HomeScreen(graph)
+        AppShell(graph, current)
+    }
+}
+
+private enum class Tab(val label: String) { CHAT("Chat"), MEMORY("Memory"), STATUS("Status") }
+
+@Composable
+private fun AppShell(graph: AppGraph, session: AppSession) {
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(Tab.CHAT) }
+    val chat = remember(session) { ChatController(session, scope) }
+    val cards = remember(session) { CardsController(session) }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { entry ->
+                    NavigationBarItem(
+                        selected = tab == entry,
+                        onClick = { tab = entry },
+                        icon = { Text(entry.label.take(1)) },
+                        label = { Text(entry.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            when (tab) {
+                Tab.CHAT -> ChatScreen(chat)
+                Tab.MEMORY -> MemoryScreen(cards)
+                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId)
+            }
+        }
     }
 }

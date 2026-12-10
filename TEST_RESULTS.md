@@ -63,6 +63,19 @@ Also found and fixed by running it: the CMake path had one `..` too many, so `na
 never found and the stub was silently chosen every time. `CMakeLists.txt` now prints the resolved
 path, so the next attempt cannot lie about which source it built.
 
+## 4c. Device-only claims added in M1.12 (all currently unverified)
+
+| ID | Claim the UI makes | Status |
+|---|---|---|
+| TR-40 | A GGUF can be imported from storage, hashed, listed and loaded | **BLOCKED** — needs a device and a real model file |
+| TR-41 | Tokens stream into the chat bubble and Stop actually stops them | **BLOCKED** — native inference never executed |
+| TR-42 | Persian text survives tokenization/streaming without broken glyphs | **BLOCKED** — the UTF-8 boundary logic is only inspected, never run |
+| TR-43 | Cards survive a process kill and stay decryptable | **BLOCKED** — needs the device |
+| TR-44 | Models above RAM are rejected with a clear message instead of an OOM | **BLOCKED** — `HardwareFit` is unit-tested, the device path is not |
+
+Rules unchanged: these become PASS only with a runner and a device, and until then the release notes
+must not imply otherwise.
+
 ## 5. Where this environment stands
 
 | ID | Check | Status |

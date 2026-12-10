@@ -10,12 +10,9 @@ import app.karin.vector.BruteForceVectorIndex
 import java.io.File
 
 /**
- * Manual dependency graph (ADR-0001): explicit wiring, no annotation processing, and every
- * substitutable component is created in exactly one place.
- *
- * Milestone 1 wires what can exist without native artefacts; the LLM engine is constructed but
- * [LlamaEngine] reports unavailable until the native library is built, which the UI must surface
- * rather than hide.
+ * Manual dependency graph (ADR-0001). Built in `Application.onCreate` but does **no** I/O: the
+ * database is not opened, no model is loaded and nothing is decrypted until the user unlocks
+ * (SYSTEM_ARCHITECTURE §6).
  */
 class AppGraph(context: Context) {
 
@@ -35,8 +32,19 @@ class AppGraph(context: Context) {
 
     val llmEngine: LlamaEngine = LlamaEngine(modelDir = File(dataDir, "models").apply { mkdirs() })
 
-    val database: KarinDatabase? = null   // opened after unlock; see LockViewModel (S-02)
+    val database: KarinDatabase? = null   // opened after S-02; see KI-02
 
     val supportedAbis: List<String> = android.os.Build.SUPPORTED_ABIS.toList()
     val isArm64: Boolean = supportedAbis.firstOrNull() == "arm64-v8a"
+
+    /**
+     * Unlocks the data key and returns the session. Everything encrypted lives behind this call;
+     * if it fails there is no session and therefore no data access path.
+     */
+    suspend fun unlock(): Result<AppSession> {
+        val init = keyProvider.initialise(passphrase = null, requireBiometric = false)
+        if (init.isFailure) return Result.failure(init.exceptionOrNull() ?: IllegalStateException("unlock failed"))
+        val key = keyProvider.dbKey().getOrElse { return Result.failure(it) }
+        return Result.success(AppSession(appContext, this, key))
+    }
 }
