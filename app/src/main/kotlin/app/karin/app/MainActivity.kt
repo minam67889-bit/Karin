@@ -85,7 +85,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.CHAT) }
     val chat = remember(session) { ChatController(session, scope) }
-    val cards = remember(session) { CardsController(session, rememberCoroutineScope()) }
+    val cards = remember(session) { CardsController(session, scope) }
     val appContext = LocalContext.current.applicationContext
     val capture = remember(session) { CaptureController(appContext, session, scope) }
     val telegram = remember(session) { TelegramController(session, appContext.filesDir, scope) }

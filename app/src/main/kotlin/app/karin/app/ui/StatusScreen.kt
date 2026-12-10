@@ -12,6 +12,11 @@ import androidx.compose.material3.TextButton
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.karin.app.AppGraph
@@ -28,8 +33,8 @@ fun StatusScreen(
     val models = session.models.list()
     val asrActive = session.models.activeAsr()
     val embedActive = session.models.activeEmbed()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var indexStatus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var indexStatus by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

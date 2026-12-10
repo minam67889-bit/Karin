@@ -40,11 +40,6 @@ class AppSession(
     val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
     val transcripts = TranscriptStore(json)
 
-    /** Speech → text. Owns the whisper context; one instance per session. */
-    val transcription = TranscriptionQueue(
-        segments, transcripts, models, File(graph.dataDir, "models"), semantic,
-    )
-
     val embeddings = EmbeddingStore(json)
 
     /**
@@ -52,6 +47,11 @@ class AppSession(
      * reports unavailable and search stays keyword-only instead of pretending to be semantic (D-077).
      */
     val semantic = SemanticIndex(models, embeddings, File(graph.dataDir, "models"))
+
+    /** Speech → text. Owns the whisper context; one instance per session. */
+    val transcription = TranscriptionQueue(
+        segments, transcripts, models, File(graph.dataDir, "models"), semantic,
+    )
 
     /**
      * Everything the model is allowed to know about the owner's life. Built before the chat engine so
