@@ -61,7 +61,7 @@ object DiagnosticLog {
             "largeHeap" to runCatching {
                 (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP) != 0
             }.getOrDefault(false),
-            "heapMax" to "$heapMb MB",
+            "freeHeapMb" to heapMb(),
         )
     }
 
