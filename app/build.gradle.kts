@@ -54,10 +54,18 @@ val embedded = run {
     // Local copy: a script-level val is not smart-cast inside the lambda below.
     val key = signingKey
     if (key != null) {
-        val bytes = runCatching { Base64.getDecoder().decode(key.replace(Regex("\\s"), "")) }.getOrNull()
+        // A passphrase is often valid base64 too (44 random characters decode to 33 bytes), so the
+        // shape has to be checked, not just decodability: a PKCS#12 is an ASN.1 SEQUENCE starting
+        // with 0x30 and it is never a few hundred bytes. Getting this wrong produces
+        // "DerInputStream.getLength(): lengthTag=55, too big" at packageRelease time.
+        val bytes = runCatching { Base64.getDecoder().decode(key.replace(Regex("\\s"), "")) }
+            .getOrNull()
+            ?.takeIf { it.size > 1_000 && it[0] == 0x30.toByte() }
         val text = bytes?.takeIf { it.isNotEmpty() }?.let { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }
         when {
-            bytes == null -> logger.warn("SIGNING_KEY is not valid base64; the release build will be unsigned")
+            // A passphrase is not a keystore: build.yml has already decrypted signing/karin-release.p12
+            // with it and written signing/keystore.properties, which this script reads next.
+            bytes == null -> logger.lifecycle("SIGNING_KEY is a passphrase, not a keystore blob; using signing/keystore.properties")
             text != null && text.trimStart().startsWith("{") -> {
                 // Small hand-rolled field reader: three strings, no dependency on a JSON library in
                 // the build script (one more thing that could fail to resolve at configuration time).
