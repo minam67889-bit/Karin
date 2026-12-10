@@ -359,6 +359,7 @@ the app, that was slow.
 * `app`'s CMake and `ndkVersion` are gated on `-Pkarin.native`, exactly like `engine-llm` already was,
   so a Kotlin-only check cannot fail on a missing NDK.
 
-**Consequence.** The inner loop is a few minutes and cannot be blocked by native toolchains, Maven
-rate limits or release publishing. The trade-off is explicit: an APK exists only for a commit that
-asked for one.
+**Consequence.** Measured on this repo: the old single pipeline took **20 minutes** per push (run
+`48520232331`); the new check job takes **88 seconds** warm (run `48530063447`) and 4 minutes cold.
+The inner loop can no longer be blocked by native toolchains, Maven rate limits or release publishing.
+The trade-off is explicit: an APK exists only for a commit that asked for one.

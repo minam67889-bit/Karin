@@ -350,3 +350,14 @@ absent, and the queue will say `NO_HANDLER` rather than pretend.
 CI: `tdlib.yml` builds the native library and publishes it; `build.yml` restores it and otherwise
 builds the stub. **The TDLib build itself has not succeeded yet** (KI-24): the OpenSSL cross-build step
 fails, and the log channel for that workflow is still being fixed.
+
+### M1.17 — The build loop was the bottleneck, not the code (2026-12-10)
+
+Every push ran NDK install → llama.cpp → 250+ Gradle tasks → tests → APK, so a single wrong import cost
+a quarter of an hour; run `48520232331` took 20 minutes and still ended in a compile error. Split into
+`check.yml` (invariants, docs, `gradle test`, `:app:compileDebugKotlin`, `-Pkarin.native=false`, no NDK,
+no APK) and `build.yml` (APK only with `[apk]` in the message or a manual dispatch, no duplicated tests,
+`native/llama` cached). `app`'s CMake/`ndkVersion` are gated like `engine-llm` already was.
+
+Measured: 20 min → **88 s warm / 4 min cold** for the check (run `48530063447` passed with all module
+tests and the app compiled).
