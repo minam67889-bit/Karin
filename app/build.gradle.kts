@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Native code (llama.cpp + the TDLib bridge) is built only when asked for: `-Pkarin.native=true`.
+// A Kotlin-only check must not need the NDK — that is the difference between a 3-minute loop and a
+// 12-minute one (D-070).
+val buildNative = (providers.gradleProperty("karin.native").orNull ?: "false").toBoolean()
+
 android {
     namespace = "app.karin"
     compileSdk = 35
@@ -33,13 +38,17 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+    // Off by default: a Kotlin-only check must not need the NDK, otherwise every compile iteration
+    // costs an NDK install (D-070). The release build passes -Pkarin.native=true.
+    if (buildNative) {
+        ndkVersion = "27.0.12077973"
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
         }
     }
-    ndkVersion = "27.0.12077973"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

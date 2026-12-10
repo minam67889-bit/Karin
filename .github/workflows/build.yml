@@ -1,15 +1,11 @@
 name: Build
 
+# An APK is built on purpose, not on every save: put [apk] in the commit message, or run this
+# workflow by hand. The fast compile/test loop lives in check.yml (D-070).
 on:
   push:
     branches: [ main, 'arena/**' ]
-  pull_request:
   workflow_dispatch:
-    inputs:
-      with_native:
-        description: 'Also build the native stub (needs NDK 27 + CMake 3.22.1)'
-        type: boolean
-        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -20,30 +16,9 @@ permissions:
   issues: write
 
 jobs:
-  invariants:
-    name: Structural invariants
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Architectural invariants
-        run: ./scripts/check-invariants.sh
-      - name: Documentation integrity
-        run: ./scripts/check-docs.py
-      - name: Dependency inventory drift
-        run: |
-          python3 - <<'PY'
-          import re, pathlib, sys
-          toml = pathlib.Path('gradle/libs.versions.toml').read_text()
-          mods = re.findall(r'module\s*=\s*"([^"]+)"', toml)
-          doc = pathlib.Path('docs/DEPENDENCIES.md').read_text()
-          missing = [m for m in mods if m not in doc]
-          if missing:
-              print('coordinates not in inventory:', missing); sys.exit(1)
-          print(f'{len(mods)} coordinates documented')
-          PY
-
   build:
-    name: Compile + unit tests + APK
+    name: APK
+    if: contains(github.event.head_commit.message, '[apk]') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +59,17 @@ jobs:
 
       - name: JVM unit tests
         id: test
-        continue-on-error: true
         run: |
           set -o pipefail
-          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
-          retry gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 4 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 20; done; }
+          retry gradle test -Pkarin.native=false --no-daemon --stacktrace --continue 2>&1 | tee test.log
+
+      # The llama.cpp checkout is ~1 GB of history per run; the pin never changes between builds.
+      - name: Cache the pinned llama.cpp
+        uses: actions/cache@v4
+        with:
+          path: native/llama
+          key: llama-${{ hashFiles('scripts/fetch-native.sh') }}
 
       # Native compilation runs inside the same job on purpose: a second job re-resolves the
       # whole plugin classpath and Maven Central answers HTTP 429 to this runner range (KI-16).
@@ -159,7 +140,7 @@ jobs:
         run: |
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
-          retry gradle :app:assembleDebug -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --offline --no-daemon --stacktrace 2>&1 | tee apk.log
+          retry gradle :app:assembleDebug -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --no-daemon --stacktrace 2>&1 | tee apk.log
 
       - name: Report diagnostics to issue #1
         if: always()

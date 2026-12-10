@@ -343,3 +343,22 @@ secret. The password and login code are handed to TDLib and never persisted.
 
 **Consequence.** The first launch of the Telegram tab asks for the pair once per device. Anyone who has
 pasted a pair into a chat should reset it in my.telegram.org; the repository contains no credentials.
+### D-070 — Two pipelines: a 4-minute check on every push, an APK only when asked
+
+**Context.** Every push ran the whole thing — NDK install, a llama.cpp build, 250+ Gradle tasks, unit
+tests and APK assembly — so a one-line compile error cost 10–15 minutes to discover. With TDLib added
+and Maven Central answering 429 to cold caches, that loop became unbearable and it was the loop, not
+the app, that was slow.
+
+**Decision.** Split by intent:
+* `check.yml` — on every push: structural invariants, documentation integrity, `gradle test` for all
+  modules and `:app:compileDebugKotlin`, with **`-Pkarin.native=false`**. No NDK, no CMake, no APK.
+  Compiled Kotlin is the thing a commit is judged on; native builds are verified in the APK job.
+* `build.yml` — only on `[apk]` in the commit message or a manual dispatch: native engine + APK +
+  release. Its unit-test step no longer duplicates what `check.yml` already proved in the same commit.
+* `app`'s CMake and `ndkVersion` are gated on `-Pkarin.native`, exactly like `engine-llm` already was,
+  so a Kotlin-only check cannot fail on a missing NDK.
+
+**Consequence.** The inner loop is a few minutes and cannot be blocked by native toolchains, Maven
+rate limits or release publishing. The trade-off is explicit: an APK exists only for a commit that
+asked for one.

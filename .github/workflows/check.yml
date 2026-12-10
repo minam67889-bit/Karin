@@ -1,0 +1,75 @@
+name: Check
+
+# The fast loop (D-070). Every push gets a compile + unit-test verdict in a few minutes, with no
+# NDK, no llama.cpp and no APK. The APK is a deliberate act: see build.yml ([apk] in the commit
+# message, or a manual run).
+on:
+  push:
+    branches: [ main, 'arena/**' ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  invariants:
+    name: Structural invariants
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Architectural invariants
+        run: ./scripts/check-invariants.sh
+      - name: Documentation integrity
+        run: python3 scripts/check-docs.py
+
+  compile:
+    name: Compile + unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Maven resilience
+        run: |
+          echo 'org.gradle.internal.repository.max.retries=5' >> gradle.properties
+          echo 'org.gradle.internal.repository.initial.backoff=2000' >> gradle.properties
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # setup-gradle caches ~/.gradle (wrapper + modules), which is what makes the loop short.
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+
+      - name: Install SDK platform 35 + build-tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Compile everything and run the unit tests
+        run: |
+          set -o pipefail
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 4 ] && return 1; echo "::warning::retrying ($n)"; sleep 30; done; }
+          retry gradle test :app:compileDebugKotlin -Pkarin.native=false --no-daemon --stacktrace --continue 2>&1 | tee check.log
+
+      - name: Publish log and fail if the build failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          tail -c 400000 check.log > /tmp/check.log
+          { echo "**Check failed on \`${GITHUB_SHA:0:7}\`**"; echo '```'; grep -E "^e: |FAILED|What went wrong" -A3 /tmp/check.log | head -60; echo '```'; } > /tmp/comment.md
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -F body=@/tmp/comment.md > /dev/null || true
