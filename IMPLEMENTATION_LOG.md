@@ -464,3 +464,11 @@ not be installed until the secret holds the real keystore.
 | `DiagnosticLog` | Bounded (2 MB, one rotation) plain-text log under `files/karin/logs/`, `INFO`/`ERROR` lines with `key=value` context, no secrets, no content. | Compile + unit tests. |
 | Wired areas | `APP`, `SESSION`, `MODEL`, `SPEECH`, `CAPTURE`, `TELEGRAM`, `STORE`, `CHAT`, `SNAPSHOT`. | Compile. |
 | Reading it | Status tab: path, size, last 30 lines, Copy / Save to Downloads / Refresh / Clear. Record and Telegram: "write these numbers to the log". | UI code; device needed for the clipboard and MediaStore paths. |
+
+## M1.28 — Unblocking the APK job from Maven Central's 429
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Mirror | `settings.gradle.kts` tries `maven-central.storage-download.googleapis.com` (Google's official mirror of Central) before repo1, for both plugins and dependencies. | `check.yml` green on the commit that compiled against it. |
+| Guard | `scripts/prefer-central-mirror.sh` probes one known artefact; if the mirror does not answer, it deletes the mirror lines so the build behaves exactly as before. Called from both workflows. | Script review + `bash -n`. |
+| Consequence | Runs `48641744055` and `48644217038` failed on `groovy:3.0.21` (429), not on the code: the APK job reported "Assemble debug APK = success" only because that step is `continue-on-error`, and the real failure is the "Fail if tests or APK failed" step. | `apk.log` on `ci-logs`. |

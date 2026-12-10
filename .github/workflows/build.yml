@@ -69,6 +69,9 @@ jobs:
           } > signing/keystore.properties
           echo "keystore decrypted and verified against keystore.sha256"
 
+      - name: Prefer the Maven Central mirror when it answers
+        run: ./scripts/prefer-central-mirror.sh
+
       - name: Configure resilient downloads
         run: |
           # Maven Central rate-limits shared runner IPs (HTTP 429). Retry instead of failing a run.

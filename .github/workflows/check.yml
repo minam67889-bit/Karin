@@ -54,6 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prefer the Maven Central mirror when it answers
+        run: ./scripts/prefer-central-mirror.sh
+
       - name: Maven resilience
         run: |
           echo 'org.gradle.internal.repository.max.retries=5' >> gradle.properties
