@@ -43,6 +43,7 @@ jobs:
 
       - name: Build OpenSSL for android-arm64
         run: |
+          exec > >(tee -a "$HOME/build.log") 2>&1
           set -euo pipefail
           export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
           export ANDROID_NDK_ROOT="$NDK"
@@ -57,6 +58,7 @@ jobs:
 
       - name: Configure TDLib
         run: |
+          exec > >(tee -a "$HOME/build.log") 2>&1
           set -euo pipefail
           cmake -S ~/td/td -B ~/td/build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -71,7 +73,9 @@ jobs:
         continue-on-error: false
 
       - name: Build libtdjson.so
-        run: cmake --build ~/td/build --target tdjson -j"$(nproc)"
+        run: |
+          exec > >(tee -a "$HOME/build.log") 2>&1
+          cmake --build ~/td/build --target tdjson -j"$(nproc)"
 
       - name: Package prebuilt
         run: |
@@ -97,3 +101,18 @@ jobs:
             gh release create tdlib-arm64 --title "TDLib prebuilt (arm64-v8a)" \
               --notes "Built from tdlib $TD_TAG with NDK 27, API 31, OpenSSL $OSSL_TAG. Consumed by build.yml; not source, rebuildable by rerunning this workflow."
           gh release upload tdlib-arm64 tdlib-arm64.tar.gz --clobber
+
+      # Diagnostics: Actions log blobs are unreachable from the project's development environment,
+      # so the build log is pushed to the scratch ci-logs branch (D-060).
+      - name: Publish build log
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          mkdir -p out && cp "$HOME/build.log" out/tdlib.log 2>/dev/null
+          { echo "run: $GITHUB_RUN_ID"; echo "status: ${{ job.status }}"; } > out/tdlib-status.txt
+          cd out && git init -q . && git checkout -q -b ci-logs-tdlib
+          git add -A && git -c user.name=ci -c user.email=ci@karin.local commit -q -m "tdlib log $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs-tdlib

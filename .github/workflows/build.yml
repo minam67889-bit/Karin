@@ -77,6 +77,11 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Install NDK + CMake (required: engine-llm and app both build native code)
+        id: ndk
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1"
+
       - name: JVM unit tests
         id: test
         continue-on-error: true
@@ -87,12 +92,6 @@ jobs:
 
       # Native compilation runs inside the same job on purpose: a second job re-resolves the
       # whole plugin classpath and Maven Central answers HTTP 429 to this runner range (KI-16).
-      - name: Install NDK + CMake
-        id: ndk
-        continue-on-error: true
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1"
-
       - name: Fetch pinned llama.cpp + hnswlib
         id: fetch
         continue-on-error: true
