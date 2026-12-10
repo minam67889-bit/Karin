@@ -73,6 +73,21 @@ fun MemoryScreen(controller: CardsController) {
             }
         }
 
+        if (controller.query.isNotBlank()) {
+            Hint("${controller.hits.size} match(es) across cards, speech and Telegram")
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(controller.hits) { hit ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(hit.sourceLabel, style = MaterialTheme.typography.labelSmall)
+                            Text(hit.text, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             FilterChip(selected = !controller.showSpeech, onClick = { controller.showCards() }, label = { Text("Cards") })
             FilterChip(

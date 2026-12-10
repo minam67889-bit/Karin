@@ -16,7 +16,17 @@ class CardsController(private val session: AppSession) {
 
     val visible: List<Card> get() = if (query.isBlank()) cards else session.cards.search(query)
 
-    fun search(text: String) { query = text }
+    /**
+     * Search is unified: cards, speech transcripts and synced Telegram messages, ranked by the same
+     * retriever the chat prompt uses (D-073). One box, because the owner does not think in tables.
+     */
+    var hits by mutableStateOf<List<app.karin.app.chat.ContextHit>>(emptyList())
+        private set
+
+    fun search(text: String) {
+        query = text
+        hits = if (text.isBlank()) emptyList() else session.retriever.retrieve(text, limit = 20)
+    }
 
     /** Speech transcripts, newest first — the other half of "memory". */
     var transcripts by mutableStateOf(session.transcripts.list())
