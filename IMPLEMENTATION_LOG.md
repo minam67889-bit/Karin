@@ -208,3 +208,20 @@ M1); native compilation became opt-in (`-Pkarin.native=true`, stub CMake); `INTE
 `apk-latest` release with a SHA-256 in the notes (`karin-m1-<sha>-debug.apk`, 25.1 MB).
 
 **Not done in this step:** the native library (KI-04), any device install (TR-20), storage (KI-02).
+
+## 2026-12-09 · M1.11 — Release pipeline, and the native seam
+
+- Every push now builds the debug APK and publishes it to the rolling `apk-latest` release, with
+  the commit SHA and APK SHA-256 in the notes, and deletes the previous asset so there is exactly
+  one download.
+- Compile diagnostics are posted into issue #1 (Actions log blobs are unreachable from this
+  workspace), which is how the six compile/test fixes in M1.10 were found without local tooling.
+- **Native seam:** `-Pkarin.native=true` builds `libkarin_llm.so` (306 KB stripped, arm64-v8a) and
+  the APK packaging of it is verified. Two real defects were found by doing it: AGP wanted NDK
+  `27.0.12077973` (now pinned), and the CMake `LLAMA_DIR` had one `..` too many — so every earlier
+  "native build" had silently been the stub.
+- **Not achieved:** compiling against the pinned llama.cpp. Three attempts, all killed by Maven
+  Central `429 Too Many Requests` during plugin resolution (KI-16). The native steps now live in
+  the build job and can no longer block the release.
+
+Open for the next session: S-01 against a machine with a warm Gradle cache, then a device run.

@@ -9,8 +9,10 @@
 
 ## 1. One-line state
 
-**The project compiles, 91 unit-test executions pass on CI, and a debug APK is published** on the
-`apk-latest` release (25.1 MB, arm64, minSdk 31, Compose shell). M1 stays **IN_PROGRESS** because
+**The project compiles, 91 unit-test executions pass on CI, and a debug APK is published on every
+push** to the `apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
+JNI stub also compiles and ships; compiling against the real llama.cpp is blocked by Maven Central
+rate limiting (KI-16), not by our code. M1 stays **IN_PROGRESS** because
 nothing has been installed on the Pura 70, the native engine is not built, and storage, Telegram and
 audio do not exist yet. This workspace has no JDK/SDK/NDK, so builds run on GitHub Actions and the
 agent iterates through CI diagnostics.
@@ -57,7 +59,9 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | Every catalog coordinate appears in `docs/DEPENDENCIES.md` | `scripts/gen-dep-inventory.py` (executed) | **28/28** |
 | Any Kotlin file compiles | GitHub Actions, JDK 17 + SDK 35 | **PASS** |
 | Unit tests pass | GitHub Actions | **91 executions, 0 failed** |
-| APK assembles | GitHub Actions | **PASS** (25.1 MB, arm64) |
+| APK assembles | GitHub Actions | **PASS** (25,170,508 bytes, arm64-only native) |
+| Native stub compiles + packages | GitHub Actions, `[native]` commit | **PASS** (`libkarin_llm.so`, 306 KB) |
+| Native build against pinned llama.cpp | GitHub Actions | **BLOCKED** — HTTP 429 before the C++ stage |
 | APK installs and runs on Pura 70 | — | **NOT EXECUTED** |
 | Native engine builds and streams tokens | — | **NOT EXECUTED** (KI-04) |
 

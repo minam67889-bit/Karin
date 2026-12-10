@@ -15,8 +15,8 @@ Legend: **EXECUTED** — a real runner, real output quoted. **NOT_EXECUTED** · 
 | Result | Value | Evidence |
 |---|---|---|
 | Unit tests | **91 executions, 0 failed, 0 skipped** (84 distinct tests; `engine-llm`'s 7 run in both debug and release variants) | CI run on `77a72c0`, comment on issue #1 |
-| Debug APK | **built and published**, 25.1 MB | release `apk-latest`, asset `karin-m1-4010ddf-debug.apk` |
-| Native engine | **not built** — native compile is opt-in and has not been run yet | KI-04 |
+| Debug APK | **built and published on every push**, 25,170,508 bytes | release `apk-latest` (single asset, replaced each run) |
+| Native engine | **stub compiles and packages** (306 KB `libkarin_llm.so`, arm64-v8a); compiling against the real llama.cpp **has not succeeded** — every attempt died on Maven Central HTTP 429 before the C++ stage | TR-33, KI-04 |
 | Device verification | **none** | TR-20…TR-28 all BLOCKED |
 
 ## 2. Suites, by module (all EXECUTED on CI)
@@ -51,6 +51,17 @@ These failed on first execution and are why the suite exists:
 | TR-10 | `scripts/check-invariants.sh` | **EXECUTED** | PASS — 15 modules wired, no `minSdk` drift, single `compileSdk`, no cleartext, no WebView, no telemetry SDK, backup/D2D excluded, no logging in libraries, no credentials, INTERNET guarded by `NetworkPolicy`, no `VERIFY` coordinates left |
 | TR-11 | `scripts/check-docs.py` | **EXECUTED** | PASS — required files present, all relative links resolve, milestone statuses valid |
 | TR-12 | dependency inventory drift | **EXECUTED** | 16 coordinates, all documented |
+
+## 4b. Native build (opt-in, `[native]` in the commit message)
+
+| ID | Check | Status | Result |
+|---|---|---|---|
+| TR-33 | `gradle :engine-llm:assembleDebug -Pkarin.native=true` | **EXECUTED** | **Stub path PASS**: CMake prints `karin_llm: llama.cpp not found — building stub`, and `libkarin_llm.so` (306,288 bytes stripped) is packaged for `arm64-v8a` only. **Real path NOT EXECUTED**: the pinned llama.cpp is cloned, but Gradle cannot resolve its plugin classpath on CI (`429 Too Many Requests` from Maven Central), so no C++ translation unit has ever been compiled. |
+| TR-34 | APK contains only arm64 libraries | **EXECUTED** (CI step) | PASS — the workflow fails if `lib/(x86|x86_64|armeabi-v7a)/` appears |
+
+Also found and fixed by running it: the CMake path had one `..` too many, so `native/llama` was
+never found and the stub was silently chosen every time. `CMakeLists.txt` now prints the resolved
+path, so the next attempt cannot lie about which source it built.
 
 ## 5. Where this environment stands
 

@@ -294,4 +294,10 @@ jobs:
               --target "$GITHUB_SHA"
 
           gh release edit apk-latest --notes-file notes.md --prerelease --title "Karin APK — latest build"
+          # Keep exactly one APK in the rolling release: older builds are noise, and the notes
+          # always describe the newest one.
+          gh release view apk-latest --json assets --jq '.assets[].name' \
+            | grep -v -F "${{ steps.meta.outputs.name }}" \
+            | while read -r old; do gh release delete-asset apk-latest "$old" -y; done || true
+
           gh release upload apk-latest "dist/${{ steps.meta.outputs.name }}" --clobber
