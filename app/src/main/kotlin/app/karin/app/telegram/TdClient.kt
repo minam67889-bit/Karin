@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -121,11 +122,11 @@ class TdClient private constructor(private val handle: Long) {
             } != null
         }
         runCatching { send(buildJsonObject { put("@type", "close") }, 3_000) }
-        closed.await()
+        val confirmed = closed.await()
         runCatching { receiver?.cancel() }
         runCatching { TdJson.destroy(handle) }
         receiver = null
-        return closed
+        return confirmed
     }
 
     companion object {
