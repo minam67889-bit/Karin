@@ -139,6 +139,21 @@ jobs:
           } > native-result.md
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1/comments" -f body="$(cat native-result.md)" > /dev/null || true
 
+      # TDLib is optional on purpose: if the prebuilt asset exists the Telegram client is real,
+      # otherwise the stub ships and the UI says so (D-068). Nothing here can break the release.
+      - name: Restore prebuilt TDLib (optional)
+        id: tdlib
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          gh release download tdlib-arm64 --pattern 'tdlib-arm64.tar.gz' --dir "$RUNNER_TEMP" --clobber
+          test -f "$RUNNER_TEMP/tdlib-arm64.tar.gz" || { echo "::notice::no TDLib prebuilt; stub will be built"; exit 1; }
+          mkdir -p native/tdlib
+          tar xzf "$RUNNER_TEMP/tdlib-arm64.tar.gz" -C native/tdlib
+          ls -l native/tdlib/prebuilt/arm64-v8a/
+
       - name: Assemble debug APK
         id: apk
         continue-on-error: true

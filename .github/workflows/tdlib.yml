@@ -1,0 +1,99 @@
+name: Build TDLib (arm64-v8a)
+
+# TDLib is not distributed as an Android binary, so it is built here once and cached as a release
+# asset. The main build only *uses* it: if the asset is missing, the app still builds with the stub
+# and the Telegram tab says so (D-068).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/tdlib.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NDK: /usr/local/lib/android/sdk/ndk/27.0.12077973
+      API: "31"
+      TD_TAG: v1.8.0
+      OSSL_TAG: openssl-3.0.15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+
+      - name: Cache OpenSSL and TDLib sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/td/openssl
+            ~/td/td
+            ~/td/openssl-out
+          key: tdlib-${{ env.TD_TAG }}-${{ env.OSSL_TAG }}-${{ env.NDK }}
+
+      - name: Install ninja
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+
+      - name: Fetch sources
+        run: |
+          set -euo pipefail
+          mkdir -p ~/td
+          [ -d ~/td/openssl/.git ] || git clone --depth 1 --branch "$OSSL_TAG" https://github.com/openssl/openssl ~/td/openssl
+          [ -d ~/td/td/.git ] || git clone --depth 1 --branch "$TD_TAG" https://github.com/tdlib/td ~/td/td
+
+      - name: Build OpenSSL for android-arm64
+        run: |
+          set -euo pipefail
+          export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          export ANDROID_NDK_ROOT="$NDK"
+          if [ ! -f ~/td/openssl-out/lib/libcrypto.a ]; then
+            cd ~/td/openssl
+            ./Configure android-arm64 -D__ANDROID_API__=$API no-tests no-shared no-programs \
+              --prefix="$HOME/td/openssl-out" --openssldir="$HOME/td/openssl-out/ssl"
+            make -j"$(nproc)" build_libs
+            make install_dev
+          fi
+          ls -l ~/td/openssl-out/lib/libcrypto.a
+
+      - name: Configure TDLib
+        run: |
+          set -euo pipefail
+          cmake -S ~/td/td -B ~/td/build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM="android-$API" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DOPENSSL_ROOT_DIR="$HOME/td/openssl-out" \
+            -DOPENSSL_INCLUDE_DIR="$HOME/td/openssl-out/include" \
+            -DOPENSSL_CRYPTO_LIBRARY="$HOME/td/openssl-out/lib/libcrypto.a" \
+            -DOPENSSL_SSL_LIBRARY="$HOME/td/openssl-out/lib/libssl.a" \
+            -DTD_ENABLE_LTO=OFF
+        continue-on-error: false
+
+      - name: Build libtdjson.so
+        run: cmake --build ~/td/build --target tdjson -j"$(nproc)"
+
+      - name: Package prebuilt
+        run: |
+          set -euo pipefail
+          mkdir -p pkg/prebuilt/arm64-v8a pkg/td/telegram
+          cp "$(find ~/td/build -name 'libtdjson.so' | head -1)" pkg/prebuilt/arm64-v8a/
+          cp ~/td/td/td/telegram/td_json_client.h pkg/td/telegram/
+          tar czf tdlib-arm64.tar.gz -C pkg .
+          ls -lh tdlib-arm64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdlib-arm64
+          path: tdlib-arm64.tar.gz
+          if-no-files-found: error
+
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view tdlib-arm64 >/dev/null 2>&1 || \
+            gh release create tdlib-arm64 --title "TDLib prebuilt (arm64-v8a)" \
+              --notes "Built from tdlib $TD_TAG with NDK 27, API 31, OpenSSL $OSSL_TAG. Consumed by build.yml; not source, rebuildable by rerunning this workflow."
+          gh release upload tdlib-arm64 tdlib-arm64.tar.gz --clobber

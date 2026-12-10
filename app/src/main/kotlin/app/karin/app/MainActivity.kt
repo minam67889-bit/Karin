@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalContext
 import app.karin.app.capture.CaptureController
 import app.karin.app.chat.ChatController
 import app.karin.app.memory.CardsController
+import app.karin.app.telegram.TelegramController
 import app.karin.app.ui.CaptureScreen
 import app.karin.app.ui.ChatScreen
 import app.karin.app.ui.LockScreen
 import app.karin.app.ui.MemoryScreen
 import app.karin.app.ui.StatusScreen
+import app.karin.app.ui.TelegramScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -73,6 +75,7 @@ fun KarinRoot(graph: AppGraph) {
 private enum class Tab(val label: String) {
     CHAT("Chat"),
     RECORD("Record"),
+    TELEGRAM("Telegram"),
     MEMORY("Memory"),
     STATUS("Status"),
 }
@@ -85,6 +88,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val cards = remember(session) { CardsController(session) }
     val appContext = LocalContext.current.applicationContext
     val capture = remember(session) { CaptureController(appContext, session, scope) }
+    val telegram = remember(session) { TelegramController(session, appContext.filesDir, scope) }
 
     Scaffold(
         bottomBar = {
@@ -104,6 +108,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
             when (tab) {
                 Tab.CHAT -> ChatScreen(chat)
                 Tab.RECORD -> CaptureScreen(capture)
+                Tab.TELEGRAM -> TelegramScreen(telegram)
                 Tab.MEMORY -> MemoryScreen(cards)
                 Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId)
             }

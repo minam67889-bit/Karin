@@ -7,6 +7,7 @@ import app.karin.app.chat.ChatStore
 import app.karin.app.memory.CardStore
 import app.karin.app.model.ModelManager
 import app.karin.app.store.EncryptedJson
+import app.karin.app.telegram.TelegramStore
 import app.karin.crypto.BlobCipher
 import java.io.File
 
@@ -27,6 +28,9 @@ class AppSession(
     val models = ModelManager(context.applicationContext, json, File(graph.dataDir, "models").apply { mkdirs() })
     val chats = ChatStore(json)
     val cards = CardStore(json)
+    /** Telegram account data and credentials, encrypted like everything else. */
+    val telegram = TelegramStore(json)
+
     /** Speech segments (encrypted PCM until transcribed) — the always-on capture's landing zone. */
     val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
     val chatEngine = ChatEngine(graph.llmEngine, models)

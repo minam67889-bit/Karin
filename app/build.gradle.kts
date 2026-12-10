@@ -16,6 +16,7 @@ android {
         versionCode = 1
         versionName = "0.1.0-m1"
         vectorDrawables { useSupportLibrary = true }
+        ndk { abiFilters += "arm64-v8a" }   // the only ABI the Pura 70 has (ADR-0017)
     }
 
     buildTypes {
@@ -31,6 +32,14 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    ndkVersion = "27.0.12077973"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -58,6 +67,7 @@ dependencies {
     implementation(project(":engine-embed"))
     implementation(project(":memory"))
     implementation(project(":agent"))
+    implementation(project(":sync-telegram"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
