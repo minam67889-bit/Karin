@@ -416,3 +416,13 @@ not be installed until the secret holds the real keystore.
 | Chat view | Open a chat, filter inside it, "Fetch newest" / "Load older" call `getChatHistory` for that chat only, with `FLOOD_WAIT_N` honoured. | Compile + unit tests. |
 | Models tab | `ModelsScreen` + `ModelsController` + `ModelDownloader`: three kinds, import or https download, active file per kind, kind overridable (D-081). | Compile + unit tests; runtime needs a device. |
 | Tabs | Chat · Memory · Record · Telegram · Models · Status, with Memory linking to Models when there is no speech yet. | UI code review. |
+
+## M1.23 — Speech correctness, heat, and the Telegram session
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Windows | `SegmentCoalescer` merges adjacent segments to ≥3 s (≤25 s, never across >1.5 s silence or a sample-rate change); `TranscriptRecord.segmentIds` records what a transcript covers. | `check.yml` green (`48586265890`). |
+| Settings | `TranscriptionSettings` (encrypted): auto on/off, language auto/fa/en, initial prompt, min/max window, 2 threads. | Record tab switch + language buttons. |
+| Heat | Mutex so only one pass runs; 30 s loop, 20 s cool-down, 2 windows per pass; worker does 3. | Code; a hotter/longer run needs a device. |
+| Telegram session | Auto-reconnect from stored credentials, `close()` on dispose (keeps login), `restart()` escape hatch, connection state surfaced. | Compile + unit tests; device still needed for the real handshake. |
+| Clarity | "What is happening" cards in both tabs; counters are Compose state and reset per pass. | UI code. |

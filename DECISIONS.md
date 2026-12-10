@@ -538,3 +538,37 @@ the guess is overridable, because a wrong kind fails deep inside native code wit
 
 Downloads write `.part` and rename only when the byte count matches `Content-Length`; a partial file
 can therefore never be registered as a model. Only `https://` is accepted.
+
+## D-083 — One transcriber, cool-down between passes, and the phone's temperature counts
+
+**Problem.** After the first on-device session the phone was hot. Three things ran whisper without
+knowing about each other: the capture service loop, the periodic `TranscriptionWorker`, and the button.
+On a single phone that means several threads decoding the same audio at once — heat, battery, and no
+extra text.
+
+**Decision.**
+* `TranscriptionQueue` holds a `Mutex`; a second caller gets `already transcribing` instead of starting.
+* The service loop is 30 s with a **20 s cool-down after every pass**, and two windows per pass (the
+  worker does three per run). Whisper is a background chore here, not a race.
+* Default decode threads dropped from 4 to **2**. Slower per window, markedly cooler.
+* Counters reset per pass, and "Clear counters" exists, because a number from a previous run that
+  reappears after a stop is indistinguishable from a stuck app.
+
+**Consequence.** Text appears seconds-to-a-minute after speech instead of immediately. That is the
+right trade for a device that is worn all day; the "Transcribe now" button still runs a bigger pass.
+
+## D-084 — The Telegram session survives closing the app, and the screen says what the client is doing
+
+**Problem.** Reopening the app looked like being logged out: the client was only started when a button
+was pressed, and the TDLib database lock was never released on exit. Nothing on the screen said whether
+TDLib was connecting, waiting for a code, or idle — so "broken" and "quiet" looked identical.
+
+**Decision.**
+* `TelegramController` reconnects by itself in `init` when credentials are stored; TDLib's own database
+  in `filesDir/td/db` holds the session, so only the *parameters* need to be resent.
+* `TelegramEngine.close()` — close the client, keep the login — runs from `onDispose`, releasing lock.
+* `restart(apiId, apiHash)` closes and reconnects: the escape hatch for a client left half-open by a
+  killed process, which previously had no way out short of reinstalling.
+* The tab opens with a **What is happening** card: TDLib linked or stub, session step, connection state,
+  chats known, chats in memory, messages stored, and the last error. The Record tab has the same idea
+  for speech.

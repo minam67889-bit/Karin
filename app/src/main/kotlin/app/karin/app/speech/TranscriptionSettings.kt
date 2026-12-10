@@ -26,7 +26,8 @@ data class TranscriptionSettings(
     val minWindowMs: Int = 3_000,
     /** Upper bound: whisper decodes in 30 s chunks, so a window never exceeds that. */
     val maxWindowMs: Int = 25_000,
-    val threads: Int = 4,
+    /** Two, not four: four threads decode faster and heat the phone; the queue is not in a hurry. */
+    val threads: Int = 2,
     /** Gaps larger than this are treated as separate utterances, not as one window. */
     val maxGapMs: Int = 1_500,
 ) {
