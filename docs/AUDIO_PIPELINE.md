@@ -86,7 +86,20 @@ capture ──▶ VAD gate ──▶ segmenter ──▶ [encrypted blob]
 - **Benefit:** ~70–85 % of a meeting's audio can be silence/noise; skipping it cuts ASR time and battery proportionally `[A — measure in S-06]`.
 
 ### 4.2 ASR
-- Model: sherpa-onnx-compatible zipformer/paraformer (streaming) + optional non-streaming second pass. Model choice per language is a manifest entry, not code.
+- **Implemented engine (D-063): whisper.cpp**, pinned at `v1.9.6` in `scripts/fetch-native.sh`, bound
+  through `engine-speech/src/main/cpp/whisper_jni.cpp`. One `whisper_context` per session (loading a
+  model costs hundreds of MB and seconds), `WHISPER_SAMPLING_GREEDY`, `no_context = true` because each
+  segment is independent, and `language = "auto"` unless the caller knows better.
+- **Multilingual only.** `*.en` models are refused at import: a Persian sentence fed to an English-only
+  model does not degrade gracefully, it produces confident nonsense. The owner imports a
+  `ggml-*.bin` (`base` for speed, `large-v3-turbo` for quality); nothing ships in the APK.
+- Whisper needs 16 kHz mono; anything else is rejected rather than resampled badly, and clips under
+  250 ms are not sent at all.
+- Transcription is **not** on the capture path: `TranscriptionQueue` runs it as `Stage.TRANSCRIBE`
+  jobs (D-072), and `SegmentSpool.markTranscribed` deletes the PCM in the same write that stores the
+  text.
+- Original plan (superseded): sherpa-onnx zipformer/paraformer. It exposed no advantage for
+  mixed-language speech and would have added an AAR to trust.
 - Output: text, `start_ms`/`end_ms`, `avg_logprob` (mapped to our confidence), detected language + confidence.
 - **Two-pass policy:** streaming pass for live captions in the UI; offline second pass (higher accuracy) rewrites the segments before storage — because the stored transcript is what memory is built from, and accuracy there matters more than latency.
 

@@ -1,9 +1,11 @@
 package app.karin.engine.speech
 
 /**
- * Speech ports (docs/AUDIO_PIPELINE.md). Implementations bind to the sherpa-onnx AAR built from a
- * pinned tag; the interfaces exist now so the pipeline and its tests do not wait for the native
- * artefact.
+ * Speech ports (docs/AUDIO_PIPELINE.md).
+ *
+ * [AsrEngine] is implemented by [WhisperAsrEngine] on whisper.cpp (pinned in scripts/fetch-native.sh);
+ * the VAD is the hand-written [EnergyVad]. Diarization has no implementation yet, and its port says
+ * so rather than returning a single anonymous speaker for everyone.
  */
 data class TimeRange(val startMs: Long, val endMs: Long)
 
@@ -44,5 +46,5 @@ interface Diarizer {
  */
 class UnavailableAsrEngine(override val modelId: String = "unavailable") : AsrEngine {
     override suspend fun transcribe(pcm: ShortArray, sampleRate: Int, language: String?): Result<Transcript> =
-        Result.failure(UnsupportedOperationException("sherpa-onnx AAR not built — see IMPLEMENTATION_LOG M6"))
+        Result.failure(UnsupportedOperationException("no ASR engine was constructed — see KNOWN_ISSUES KI-28/KI-29"))
 }
