@@ -42,6 +42,7 @@ class TelegramStore(private val store: EncryptedJson) {
     private val messages = "telegram_messages.json"
     private val chats = "telegram_chats.json"
     private val creds = "telegram_credentials.json"
+    private val selection = "telegram_selection.json"
     private val messageSerializer = ListSerializer(StoredTelegramMessage.serializer())
     private val chatSerializer = ListSerializer(StoredChat.serializer())
 
@@ -55,6 +56,39 @@ class TelegramStore(private val store: EncryptedJson) {
     fun messages(): List<StoredTelegramMessage> = store.read(messages, messageSerializer, emptyList())
 
     fun messages(chatId: Long): List<StoredTelegramMessage> = messages().filter { it.chatId == chatId }
+
+    fun messageCount(chatId: Long): Int = messages().count { it.chatId == chatId }
+
+    /**
+     * Which chats are allowed to reach the model and the search box (D-080).
+     *
+     * The owner picks a few conversations on purpose. Everything else is still *stored* if it was
+     * fetched, but it never enters a prompt: a group with a thousand memes should not be part of the
+     * assistant's idea of who this person is.
+     */
+    fun selectedChats(): Set<Long> =
+        store.read(selection, ListSerializer(Long.serializer()), emptyList()).toSet()
+
+    fun setSelected(chatId: Long, selected: Boolean) {
+        val current = selectedChats().toMutableSet()
+        if (selected) current.add(chatId) else current.remove(chatId)
+        store.write(selection, ListSerializer(Long.serializer()), current.toList())
+    }
+
+    /** The chat list discovered through TDLib, independent of whether messages were fetched. */
+    fun saveChats(list: List<StoredChat>) {
+        val byId = chats().associateBy { it.id }.toMutableMap()
+        for (chat in list) {
+            val existing = byId[chat.id]
+            byId[chat.id] = chat.copy(
+                messageCount = existing?.messageCount ?: chat.messageCount,
+                newestMessageMs = maxOf(existing?.newestMessageMs ?: 0, chat.newestMessageMs),
+            )
+        }
+        store.write(chats, chatSerializer, byId.values.toList())
+    }
+
+    fun chat(chatId: Long): StoredChat? = chats().firstOrNull { it.id == chatId }
 
     /**
      * Idempotent merge: a message id is unique per account, so re-syncing the same slice must not
@@ -95,6 +129,7 @@ class TelegramStore(private val store: EncryptedJson) {
     fun clear() {
         store.write(messages, messageSerializer, emptyList())
         store.write(chats, chatSerializer, emptyList())
+        store.write(selection, ListSerializer(Long.serializer()), emptyList<Long>())
     }
 }
 

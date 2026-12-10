@@ -2,13 +2,17 @@ package app.karin.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,9 +20,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.karin.app.telegram.StoredChat
 import app.karin.app.telegram.TelegramController
 import app.karin.telegram.AuthStep
 
@@ -115,9 +121,12 @@ fun TelegramScreen(controller: TelegramController) {
             }
             AuthStep.READY -> SectionCard("Logged in") {
                 KeyValue("Stored messages", controller.messages.toString())
+                KeyValue("Chats chosen for memory", "${controller.selected.size} of ${controller.chats.size}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { controller.sync() }, enabled = !busy) { Text("Sync recent") }
-                    TextButton(onClick = { controller.refresh() }) { Text("Refresh") }
+                    Button(onClick = { controller.loadChatList() }, enabled = !busy) { Text("Refresh chat list") }
+                    Button(onClick = { controller.syncSelected() }, enabled = !busy && controller.selected.isNotEmpty()) {
+                        Text("Sync chosen")
+                    }
                 }
                 TextButton(onClick = { controller.forgetEverything() }) { Text("Forget account data") }
             }
@@ -126,17 +135,120 @@ fun TelegramScreen(controller: TelegramController) {
 
         auth.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
-        SectionCard("Chats") {
-            if (controller.chats.isEmpty()) {
-                Hint("No chats stored yet.")
-            } else {
-                KeyValue("Chats stored", controller.chats.size.toString())
+        controller.notice?.let { Hint(it) }
+
+        if (auth.step == AuthStep.READY) {
+            val open = controller.openChat
+            if (open == null) ChatList(controller) else ChatDetail(controller, open)
+        } else {
+            Text("Activity", style = MaterialTheme.typography.titleSmall)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(log.reversed()) { line -> Hint(line) }
             }
         }
+    }
+}
 
-        Text("Activity", style = MaterialTheme.typography.titleSmall)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(log.reversed()) { line -> Hint(line) }
+/**
+ * The chat list. Choosing is the point: a conversation is either part of the assistant's memory or it
+ * is not, and that decision belongs to the owner, not to a sync loop that hoovers up every group.
+ */
+@Composable
+private fun ChatList(controller: TelegramController) {
+    Column(Modifier.fillMaxWidth().weight(1f)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Chats (${controller.chats.size})", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.weight(1f))
+            if (controller.selected.isNotEmpty()) {
+                TextButton(onClick = { controller.clearSelection() }) {
+                    Text("Clear selection", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        if (controller.chats.isEmpty()) {
+            Hint(
+                "Nothing here yet. Tap “Refresh chat list” — it asks Telegram for your conversations' " +
+                    "names only, without downloading a single message.",
+            )
+        }
+        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(controller.chats) { chat ->
+                val isSelected = chat.id in controller.selected
+                Card(Modifier.fillMaxWidth().clickable { controller.open(chat) }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = isSelected, onCheckedChange = { controller.toggleSelected(chat.id) })
+                        Column(Modifier.weight(1f)) {
+                            Text(chat.title.ifBlank { "chat ${chat.id}" }, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                chat.kind + " · " + chat.messageCount + " stored" +
+                                    if (isSelected) " · in memory" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        TextButton(onClick = { controller.open(chat) }) {
+                            Text("Open", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One conversation: what is stored, a filter over it, and the two buttons that decide what is
+ * fetched. Reading history never happens by itself — flood waits are real, and a chat that was never
+ * asked for should stay untouched.
+ */
+@Composable
+private fun ChatDetail(controller: TelegramController, chat: StoredChat) {
+    Column(Modifier.fillMaxWidth().weight(1f)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { controller.closeChat() }) { Text("← Back") }
+            Text(chat.title.ifBlank { "chat ${chat.id}" }, style = MaterialTheme.typography.titleSmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Checkbox(
+                checked = chat.id in controller.selected,
+                onCheckedChange = { controller.toggleSelected(chat.id) },
+            )
+            Text(
+                if (chat.id in controller.selected) "in memory (the model may read this)" else "not in memory",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+        }
+        OutlinedTextField(
+            value = controller.chatQuery,
+            onValueChange = controller::onChatQuery,
+            label = { Text("Search this chat") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(onClick = { controller.fetchNewest() }) { Text("Fetch newest") }
+            TextButton(onClick = { controller.fetchOlder() }, enabled = !controller.loadingMore) {
+                Text(if (controller.loadingMore) "loading…" else "Load older")
+            }
+        }
+        Hint("${controller.openMessages.size} message(s) stored")
+        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(controller.openMessages) { message ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(
+                        java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.US)
+                            .format(java.util.Date(message.dateMs)),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(message.text, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }

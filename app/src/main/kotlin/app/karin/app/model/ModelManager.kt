@@ -2,6 +2,7 @@ package app.karin.app.model
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import app.karin.app.store.EncryptedJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -119,6 +120,45 @@ class ModelManager(
     }
 
     fun byKind(kind: ModelKind): List<ModelEntry> = list().filter { it.modelKind == kind }
+
+    /**
+     * Registers a file that was downloaded straight into [modelsDir] (D-081).
+     *
+     * Same bookkeeping as an import — hash, size, kind — because a downloaded file and a picked file
+     * are the same thing to every later step; only the bytes' origin differs.
+     */
+    fun registerDownloaded(file: File): ModelEntry {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        val name = file.name
+        val isWhisper = name.endsWith(".bin", ignoreCase = true)
+        val entry = ModelEntry(
+            id = file.nameWithoutExtension,
+            fileName = name,
+            sha256 = sha,
+            sizeBytes = file.length(),
+            importedAt = System.currentTimeMillis(),
+            kind = if (isWhisper) ModelKind.ASR.name else kindOf(name),
+            profile = if (isWhisper) whisperProfileOf(name) else null,
+        )
+        store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)
+        return entry
+    }
+
+    /** The display name a document picker knows the file by, if any. */
+    fun displayNameOf(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
 
     fun prefs(): ModelPrefs = store.read(prefsName, ModelPrefs.serializer(), ModelPrefs())
 

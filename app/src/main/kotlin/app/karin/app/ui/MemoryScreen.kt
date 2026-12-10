@@ -32,7 +32,7 @@ import app.karin.app.memory.CardsController
 private val KINDS = listOf("NOTE", "FACT", "PERSON", "DECISION", "IDEA")
 
 @Composable
-fun MemoryScreen(controller: CardsController) {
+fun MemoryScreen(controller: CardsController, onOpenModels: () -> Unit = {}) {
     var kind by remember { mutableStateOf("NOTE") }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
@@ -115,7 +115,15 @@ fun MemoryScreen(controller: CardsController) {
             }
             return@Column
         }
-        Hint("${controller.cards.size} cards · ${controller.coreCount} core · stored encrypted on this device")
+        Hint(
+            "${controller.cards.size} cards · ${controller.coreCount} core · ${controller.transcripts.size} speech · " +
+                "stored encrypted on this device",
+        )
+        if (controller.transcripts.isEmpty()) {
+            TextButton(onClick = onOpenModels) {
+                Text("No speech transcribed yet — add a speech model", style = MaterialTheme.typography.labelSmall)
+            }
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(controller.visible) { card -> CardRow(card, controller) }
         }

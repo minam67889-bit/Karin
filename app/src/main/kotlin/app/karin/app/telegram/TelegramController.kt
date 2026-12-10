@@ -38,6 +38,22 @@ class TelegramController(
     var messages by mutableStateOf(store.messages().size)
         private set
 
+    /** Chats the owner has chosen to keep in memory and let the model see (D-080). */
+    var selected by mutableStateOf(store.selectedChats())
+        private set
+
+    /** The chat being read, or null for the list. */
+    var openChat by mutableStateOf<StoredChat?>(null)
+        private set
+    var openMessages by mutableStateOf<List<StoredTelegramMessage>>(emptyList())
+        private set
+    var chatQuery by mutableStateOf("")
+        private set
+    var notice by mutableStateOf<String?>(null)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+
     fun onApiId(value: String) { apiId = value.filter { it.isDigit() }.take(10) }
     fun onApiHash(value: String) { apiHash = value.trim() }
     fun onPhone(value: String) { phone = value.trim() }
@@ -59,16 +75,112 @@ class TelegramController(
 
     fun submitPassword() { scope.launch { engine.submitPassword(password) } }
 
-    fun sync() {
+    /** Chat list from TDLib — titles only, not a single message. */
+    fun loadChatList() {
+        notice = null
         scope.launch {
-            engine.sync()
+            engine.refreshChatList()
             refresh()
+            if (chats.isEmpty()) notice = "no chats came back; is the session logged in?"
         }
+    }
+
+    fun toggleSelected(chatId: Long) {
+        val nowSelected = chatId !in selected
+        store.setSelected(chatId, nowSelected)
+        selected = store.selectedChats()
+    }
+
+    fun selectAll(ids: Collection<Long>) {
+        ids.forEach { store.setSelected(it, true) }
+        selected = store.selectedChats()
+    }
+
+    fun clearSelection() {
+        selected.forEach { store.setSelected(it, false) }
+        selected = emptySet()
+    }
+
+    /** Opens a chat and shows what is already stored — no network call just to read history. */
+    fun open(chat: StoredChat) {
+        openChat = chat
+        chatQuery = ""
+        openMessages = store.messages(chat.id).sortedBy { it.dateMs }
+    }
+
+    fun closeChat() {
+        openChat = null
+        openMessages = emptyList()
+    }
+
+    fun onChatQuery(value: String) {
+        chatQuery = value
+        val chat = openChat ?: return
+        val all = store.messages(chat.id).sortedBy { it.dateMs }
+        openMessages = if (value.isBlank()) all
+        else all.filter { it.text.contains(value, ignoreCase = true) }
+    }
+
+    /** Fetch the newest slice of the open chat (the button that makes an empty chat fill). */
+    fun fetchNewest() {
+        val chat = openChat ?: return
+        notice = null
+        scope.launch {
+            val added = engine.fetchNewest(chat.id, limit = 50)
+            reloadOpen()
+            notice = if (added > 0) "fetched $added message(s)" else "nothing new (or flood-wait, see log)"
+        }
+    }
+
+    /** Older page of the open chat, for reading history backwards. */
+    fun fetchOlder() {
+        val chat = openChat ?: return
+        notice = null
+        scope.launch {
+            loadingMore = true
+            try {
+                val oldest = store.messages(chat.id).minOfOrNull { it.id } ?: 0
+                val added = engine.fetchOlder(chat.id, fromMessageId = if (oldest == 0L) 0 else oldest, limit = 100)
+                reloadOpen()
+                notice = when {
+                    added > 0 -> "loaded $added older message(s)"
+                    oldest == 0L -> "this chat has nothing to load yet"
+                    else -> "no older messages (or flood-wait, see log)"
+                }
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+
+    /** Sync only what the owner selected. With nothing selected it says so instead of guessing. */
+    fun syncSelected() {
+        if (selected.isEmpty()) {
+            notice = "select at least one chat first — everything else would flood the model with noise"
+            return
+        }
+        notice = null
+        scope.launch {
+            val added = engine.sync(chats = selected)
+            refresh()
+            openChat?.let { reloadOpen() }
+            notice = "synced ${selected.size} chat(s): +$added message(s)"
+        }
+    }
+
+    fun sync() = syncSelected()
+
+    private fun reloadOpen() {
+        val chat = openChat ?: return
+        val all = store.messages(chat.id).sortedBy { it.dateMs }
+        openMessages = if (chatQuery.isBlank()) all
+        else all.filter { it.text.contains(chatQuery, ignoreCase = true) }
     }
 
     fun refresh() {
         chats = store.chats()
         messages = store.messages().size
+        selected = store.selectedChats()
     }
 
     fun forgetEverything() {

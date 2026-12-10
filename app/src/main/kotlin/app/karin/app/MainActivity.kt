@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import app.karin.app.capture.CaptureController
 import app.karin.app.chat.ChatController
 import app.karin.app.memory.CardsController
+import app.karin.app.model.ModelsController
+import app.karin.app.ui.ModelsScreen
 import app.karin.app.telegram.TelegramController
 import app.karin.app.ui.CaptureScreen
 import app.karin.app.ui.ChatScreen
@@ -74,9 +76,10 @@ fun KarinRoot(graph: AppGraph) {
 
 private enum class Tab(val label: String) {
     CHAT("Chat"),
+    MEMORY("Memory"),
     RECORD("Record"),
     TELEGRAM("Telegram"),
-    MEMORY("Memory"),
+    MODELS("Models"),
     STATUS("Status"),
 }
 
@@ -89,6 +92,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val appContext = LocalContext.current.applicationContext
     val capture = remember(session) { CaptureController(appContext, session, scope) }
     val telegram = remember(session) { TelegramController(session, appContext.filesDir, scope) }
+    val models = remember(session) { ModelsController(session, scope, session.models.modelsDir) }
 
     Scaffold(
         bottomBar = {
@@ -109,8 +113,14 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
                 Tab.CHAT -> ChatScreen(chat)
                 Tab.RECORD -> CaptureScreen(capture)
                 Tab.TELEGRAM -> TelegramScreen(telegram)
-                Tab.MEMORY -> MemoryScreen(cards)
-                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId) { chat.refresh() }
+                Tab.MEMORY -> MemoryScreen(cards, onOpenModels = { tab = Tab.MODELS })
+                Tab.MODELS -> ModelsScreen(models)
+                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId) {
+                    chat.refresh()
+                    cards.refresh()
+                    telegram.refresh()
+                    models.refresh()
+                }
             }
         }
     }

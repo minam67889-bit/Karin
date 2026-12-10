@@ -167,13 +167,62 @@ class TelegramEngine(
     }
 
     /**
+     * Discovers the account's chats and stores their titles, without downloading a single message.
+     *
+     * Browsing has to come before syncing: the owner must be able to see «this is my family group,
+     * this is a channel of noise» and choose. Titles come from `getChat`; known chats are not asked
+     * for again, so a second refresh is cheap.
+     */
+    suspend fun refreshChatList(limit: Int = 100): List<StoredChat> {
+        val client = client ?: return store.chats()
+        if (!_auth.value.isLoggedIn) {
+            log("not logged in yet")
+            return store.chats()
+        }
+        _busy.value = true
+        try {
+            val listResponse = client.send(parse(TdRequests.getChats(limit))) ?: run {
+                log("chat list: no answer")
+                return store.chats()
+            }
+            val ids = extractChatIds(listResponse)
+            log("chat list: ${ids.size} chat(s)")
+            val known = store.chats().associateBy { it.id }
+            val discovered = mutableListOf<StoredChat>()
+            for (id in ids) {
+                val cached = known[id]
+                if (cached != null && cached.title.isNotBlank()) {
+                    discovered += cached
+                    continue
+                }
+                val chatResponse = client.send(parse(TdRequests.getChat(id)), timeoutMs = 15_000)
+                val parsed = chatResponse?.toString()?.let { TelegramMapping.chatFrom(it) }
+                discovered += StoredChat(
+                    id = id,
+                    title = parsed?.title?.takeIf { it.isNotBlank() } ?: "chat $id",
+                    kind = (parsed?.kind ?: ChatKind.PRIVATE).name,
+                    newestMessageMs = cached?.newestMessageMs ?: 0,
+                    messageCount = cached?.messageCount ?: 0,
+                )
+            }
+            store.saveChats(discovered)
+            log("chats stored: ${discovered.size}")
+        } catch (t: Throwable) {
+            log("chat list failed: ${t.message ?: t::class.simpleName}")
+        } finally {
+            _busy.value = false
+        }
+        return store.chats()
+    }
+
+    /**
      * Sync driven by [SyncPlanner] (docs/TELEGRAM_INTEGRATION.md §4): recent slice of every active
      * chat first, then older pages, with flood-waits respected instead of hammering Telegram.
      *
      * Each iteration is one server call; the loop stops when the planner says Idle or the budget is
      * spent. Progress is written to the store as it goes, so stopping halfway keeps what was fetched.
      */
-    suspend fun sync(maxSteps: Int = 40, perChat: Int = 100): Int {
+    suspend fun sync(chats: Set<Long>? = null, maxSteps: Int = 40, perChat: Int = 100): Int {
         val client = client ?: return 0
         if (!_auth.value.isLoggedIn) {
             log("not logged in yet")
@@ -182,9 +231,14 @@ class TelegramEngine(
         _busy.value = true
         var stored = 0
         try {
-            val listResponse = client.send(parse(TdRequests.getChats(100)))
-            val chatIds = extractChatIds(listResponse)
-            log("chat list: ${chatIds.size}")
+            // Only the chats the owner picked reach the planner. `null` means "everything known",
+            // which is what the initial sync after login uses; the UI always passes a set.
+            val chatIds = chats?.toList() ?: store.chats().map { it.id }
+            if (chatIds.isEmpty()) {
+                log("no chat selected — refresh the chat list first")
+                return 0
+            }
+            log("syncing ${chatIds.size} chat(s)")
 
             // Known chats keep their cursors; new ones start empty and get the recent slice.
             val states = linkedMapOf<Long, ChatSyncState>()
@@ -280,6 +334,42 @@ class TelegramEngine(
         )
         if (added > 0) log("chat $chatId: +$added")
         return added
+    }
+
+    /** Newest page of one chat, for the "fetch now" button in the chat view. */
+    suspend fun fetchNewest(chatId: Long, limit: Int = 50): Int {
+        val client = client ?: return 0
+        _busy.value = true
+        return try {
+            val states = linkedMapOf(
+                chatId to ChatSyncState(chatId = chatId.toString(), kind = ChatKind.PRIVATE),
+            )
+            fetch(client, chatId, fromMessageId = 0, limit = limit, states = states)
+        } catch (t: Throwable) {
+            log("fetch failed: ${t.message ?: t::class.simpleName}")
+            0
+        } finally {
+            _busy.value = false
+            _messageCount.value = store.messages().size
+        }
+    }
+
+    /** Older page of one chat, continuing before [fromMessageId] (0 means "the beginning"). */
+    suspend fun fetchOlder(chatId: Long, fromMessageId: Long, limit: Int = 100): Int {
+        val client = client ?: return 0
+        _busy.value = true
+        return try {
+            val states = linkedMapOf(
+                chatId to ChatSyncState(chatId = chatId.toString(), kind = ChatKind.PRIVATE),
+            )
+            fetch(client, chatId, fromMessageId = fromMessageId, limit = limit, states = states)
+        } catch (t: Throwable) {
+            log("older page failed: ${t.message ?: t::class.simpleName}")
+            0
+        } finally {
+            _busy.value = false
+            _messageCount.value = store.messages().size
+        }
     }
 
     private fun extractChatIds(response: JsonObject?): List<Long> {

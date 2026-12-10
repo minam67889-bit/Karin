@@ -83,7 +83,12 @@ class SessionRetriever(
         }
 
         val now = System.currentTimeMillis()
-        for (message in telegram.messages().asReversed().take(1_000)) {
+        // Only chats the owner marked "in memory" (D-080). A group full of forwards can be stored and
+        // still be none of the assistant's business; nothing unmarked ever reaches a prompt.
+        val chosen = telegram.selectedChats()
+        val telegramMessages = if (chosen.isEmpty()) emptyList() else telegram.messages()
+        for (message in telegramMessages.asReversed().take(1_000)) {
+            if (message.chatId !in chosen) continue
             if (message.text.isBlank() || now - message.dateMs > recentWindowMs) continue
             val lexical = overlap(terms, message.text)
             val cosine = semanticScores["tg:${message.chatId}:${message.id}"] ?: 0.0
