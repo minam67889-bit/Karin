@@ -110,15 +110,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set +e
-          tail -c 400000 "$HOME/build.log" > /tmp/tdlib.log 2>/dev/null
-          [ -s /tmp/tdlib.log ] || echo "(no build log captured)" > /tmp/tdlib.log
-          BASE="repos/${GITHUB_REPOSITORY}/contents/tdlib.log"
-          SHA=$(gh api "$BASE?ref=ci-logs" --jq .sha 2>/dev/null)
-          CONTENT=$(base64 -w0 /tmp/tdlib.log)
-          echo "run $GITHUB_RUN_ID, status ${{ job.status }}" >> /tmp/tdlib.log
-          if [ -n "$SHA" ]; then
-            gh api --method PUT "$BASE" -f message="tdlib log $GITHUB_RUN_ID" -f content="$CONTENT" -f branch=ci-logs -f sha="$SHA"
-          else
-            gh api --method PUT "$BASE" -f message="tdlib log $GITHUB_RUN_ID" -f content="$CONTENT" -f branch=ci-logs
+          set -x
+          tail -c 60000 "$HOME/build.log" > /tmp/tdlib.log 2>/dev/null || true
+          if [ ! -s /tmp/tdlib.log ]; then
+            echo "no build log captured; steps that failed before tee ran" > /tmp/tdlib.log
           fi
+          { echo "**TDLib build ${{ job.status }}** (run $GITHUB_RUN_ID)"; echo '```'; cat /tmp/tdlib.log; echo '```'; } > /tmp/tdlib-comment.md
+          gh issue comment 1 -F /tmp/tdlib-comment.md || gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/1/comments" -F body=@/tmp/tdlib-comment.md

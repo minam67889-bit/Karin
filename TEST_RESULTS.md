@@ -104,6 +104,14 @@ against the real API*; it does not prove a token ever comes out of it. TR-41 sta
 | TR-47 | Speech surrounded by silence produces exactly one segment with a `SILENCE` boundary; a monologue is cut at the maximum length and resumes; steady fan noise never opens a segment; a 30 ms door slam is reported but too short to keep | **PASS in CI** (`EnergyVadTest`, 4 cases) |
 | TR-48 | `AudioRecord` opens at 16 kHz mono on the Pura 70, survives 8 h of capture, and the notification stays visible | **BLOCKED** — needs the device |
 
+## 4g. Processing + Telegram protocol (run with the M1.16 commit)
+
+| ID | Claim | Status |
+|---|---|---|
+| TR-49 | A job with no handler fails once with `NO_HANDLER` and is never retried; a throwing handler retries with backoff and then fails terminally | **PASS in CI** (`JobRunnerTest`, 4 cases) |
+| TR-50 | A wrong login code keeps TDLib at the code step; `READY` clears the error; request builders survive a quote/backslash in a phone number | **PASS in CI** (`TelegramProtocolTest`, 11 cases) |
+| TR-51 | libtdjson.so is linked and a real Telegram login works on the phone | **BLOCKED** — the TDLib build itself is not green (KI-24) |
+
 ## 5. Where this environment stands
 
 | ID | Check | Status |

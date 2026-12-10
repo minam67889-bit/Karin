@@ -314,3 +314,32 @@ together — a row without its bytes would be a lie in the list.
 
 **Consequence.** Until ASR exists, the capture tab shows real durations and sizes but no text; that gap
 is visible in the UI rather than filled with a fake transcript.
+### D-068 — TDLib is built by CI and shipped as a prebuilt; the app admits when it is absent
+
+**Context.** Real Telegram sync means TDLib, and TDLib has no Android binary distribution: it needs a
+cross-compiled OpenSSL plus a 20–30 minute build. Putting that inside the release job would make every
+push cost three quarters of an hour and would let a native failure block the APK.
+
+**Decision.** A separate workflow (`tdlib.yml`) builds `libtdjson.so` for `arm64-v8a` (NDK 27, API 31,
+OpenSSL 3.0, no LTO) and publishes it as the release asset `tdlib-arm64`. `build.yml` restores that
+asset when it exists; the app's CMake links the real library then, and otherwise builds a stub that
+reports `available = false`. The Telegram tab reads that flag and refuses to pretend.
+
+**Rejected.** (a) Export-import instead of sync — the owner explicitly rejected it. (b) Vendoring a
+third-party prebuilt binary of unknown provenance into the repository. (c) A TDLib fork with the JSON
+client replaced by a Kotlin one — TDLib has no such seam.
+
+**Consequence.** The release is always buildable in ~10 minutes; the Telegram feature appears the
+moment the prebuilt asset exists, and its absence is visible in the UI rather than being a silent no-op.
+
+### D-069 — API credentials are user data, never build data
+
+**Context.** Telegram apps need `api_id`/`api_hash` from my.telegram.org. Baking one pair into the APK
+would make every install share one application identity and put the pair in every clone of the repo.
+
+**Decision.** Both are typed into the Telegram tab and stored in the encrypted document store under the
+Keystore-wrapped data key (`TelegramStore.credentials`). No default, no `BuildConfig` field, no CI
+secret. The password and login code are handed to TDLib and never persisted.
+
+**Consequence.** The first launch of the Telegram tab asks for the pair once per device. Anyone who has
+pasted a pair into a chat should reset it in my.telegram.org; the repository contains no credentials.

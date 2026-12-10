@@ -325,3 +325,28 @@ dependency; the VAD is arithmetic, not a model.
 Not verified: none of this has run on a phone. `AudioRecord` source support, Huawei's power manager and
 the real noise floor of a room are device facts (TR-47, KI-22). Transcription still does not exist, and
 the tab says so instead of offering a dead button.
+
+### M1.16 — Processing engine and real Telegram transport (2026-12-09)
+
+Two halves, both compiled, one of them verifiable here.
+
+**Processing.** `core-pipeline/JobRunner`: claims one job at a time under a lease, runs the stage
+handler, retries with exponential backoff up to a limit, and fails a stage that has **no handler**
+immediately with `NO_HANDLER` instead of retrying forever. `recover()` reschedules rows left RUNNING by
+a dead process. Four unit tests cover completion, retry-then-terminal-failure, missing handler, and
+drain counting. This is the executor the transcription stage plugs into; the ASR model itself is still
+absent, and the queue will say `NO_HANDLER` rather than pretend.
+
+**Telegram.** Real TDLib, three layers:
+- `sync-telegram/TelegramAuth` — the authorization handshake as a reducer over TDLib's state updates.
+  A wrong code keeps the step at `NEED_CODE` with the error attached; only `READY` clears it.
+- `sync-telegram/TdRequests` + `TelegramMapping` — request builders and payload mappers, so a TDLib
+  upgrade that renames a field fails a test instead of silently producing empty messages.
+- `app/telegram` — `td_json_jni.cpp` (UTF-8 bytes across JNI, not modified-UTF-8 strings), `TdClient`
+  (one receive loop, `@extra` correlation, suspend `send`), `TelegramStore` (encrypted messages, chats,
+  credentials), `TelegramEngine` (handshake, recent sync), and a Telegram tab that asks for the API
+  pair, the phone number, the code and the 2FA password.
+
+CI: `tdlib.yml` builds the native library and publishes it; `build.yml` restores it and otherwise
+builds the stub. **The TDLib build itself has not succeeded yet** (KI-24): the OpenSSL cross-build step
+fails, and the log channel for that workflow is still being fixed.
