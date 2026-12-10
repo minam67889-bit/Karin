@@ -17,7 +17,8 @@ Stage 2 architecture set. Read in this order.
 | 11 | [`DEPENDENCIES.md`](DEPENDENCIES.md) | Every dependency with licence + verification state, rejections, size budget |
 | 12 | [`BUILD_AND_RELEASE.md`](BUILD_AND_RELEASE.md) | Native builds, Gradle/manifest policy, CI gates, signing, reproducibility |
 | 13 | [`TEST_STRATEGY.md`](TEST_STRATEGY.md) | Pyramid, fakes, corpora, migration/resilience/security tests, quality gates |
-| 14 | [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) | Spikes, phases, exit criteria, risk register |
+| 14 | [`LIFELOG_MODEL.md`](LIFELOG_MODEL.md) | How speech and messenger text become a bilingual, citable life-log |
+| 15 | [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) | Spikes, phases, exit criteria, risk register |
 | — | [`ARCHITECTURE_DECISIONS/`](ARCHITECTURE_DECISIONS/README.md) | 17 ADRs with alternatives and rejection reasons |
 
 Root-level companions: [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md), [`../DECISIONS.md`](../DECISIONS.md), [`../KNOWN_LIMITATIONS.md`](../KNOWN_LIMITATIONS.md), and the Stage 1 evidence in [`../research/`](../research/README.md).

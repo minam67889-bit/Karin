@@ -281,3 +281,26 @@ native step now tries offline first and falls back online when an uncached artef
 configuration.
 
 **Still not executed:** inference. Nothing has loaded a GGUF; TR-41/TR-42 remain BLOCKED (KI-04).
+
+### M1.14 — Bilingual retrieval, and the life-log written down (2026-12-09)
+
+The stated goal is "something like Mycelia, on a phone", with speech and messenger text in Persian, English
+and the mix of both. That changed two things and confirmed one:
+
+- **`core-common/…/Bilingual.kt`** (new, unit-tested): script counting → `PERSIAN` / `LATIN` / `MIXED` /
+  `EMPTY`; a mixed sentence gets **no** single language tag instead of a guessed one (D-062); one tokenizer
+  that folds Persian letters, Arabic-Indic digits, ZWNJ, Latin case and punctuation, shared by queries and
+  documents.
+- **Retrieval now uses it** in both places it exists: `FtsQueryBuilder.toMatchExpression` and
+  `CardStore.search`. `"NDA، قرارداد"` becomes `"nda"* AND "قرارداد"*` — the previous splitter kept the
+  Persian comma inside the term.
+- **The assistant is told to mirror the user's language**, including a deliberate mix, instead of being told
+  to "answer in the language the user writes in" and left to interpret it.
+- **`docs/LIFELOG_MODEL.md`** (new): Mycelia's spine — boundary reasons, four timeline levels, per-stage
+  retry — without continuous recording; sources ordered manual → mic → Telegram → share-sheet import;
+  budgets for a 12 GB phone. D-063 (multilingual ASR only), D-064 (Mycelia spine), D-065 (no messenger
+  scraping) record the choices.
+
+Verified: `BilingualTest` (7 cases) and two new `FtsQueryBuilder` cases compile and run in CI; the whole app
+stills builds and republishes the APK. Not verified: none of this has seen real speech — TR-46 stays BLOCKED
+until an ASR exists.

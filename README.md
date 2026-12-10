@@ -23,7 +23,7 @@ access. That limitation is recorded, not glossed over — see `TEST_RESULTS.md` 
 | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | static security review of the M1 code and manifest |
 | [`DECISIONS.md`](DECISIONS.md) | all decisions and rejected options (D-001…D-049) |
 | [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) | what this product will not do, and why |
-| [`docs/README.md`](docs/README.md) | the architecture set (14 documents + 17 ADRs) |
+| [`docs/README.md`](docs/README.md) | the architecture set (15 documents + 17 ADRs) |
 | [`research/README.md`](research/README.md) | Stage 1 evidence |
 
 ## Build it

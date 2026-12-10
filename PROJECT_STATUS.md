@@ -42,6 +42,7 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | Module graph (15 modules) | `settings.gradle.kts`, `*/build.gradle.kts` | written, never resolved |
 | Version catalog (28 coordinates) | `gradle/libs.versions.toml` | versions marked `# VERIFY` where Maven was unreachable |
 | App surfaces | `app` (Compose): chat + model import, memory cards, status | wired to real storage and the engine |
+| Bilingual core | `core-common` `Bilingual` — script detection, mixed-text policy, shared tokenizer | unit-tested, used by search |
 | Pure Kotlin cores | `core-common`, `core-domain`, `memory`, `agent`, `core-data-search`, `core-data-vector`, `core-pipeline`, `sync-telegram` | 3,880 lines of Kotlin (49 files) + 83 unexecuted tests |
 | LLM engine + JNI seam | `engine-llm` (+ `src/main/cpp`) | load path only; generation loop is `TODO(S-01)` |
 | Crypto / storage | `core-crypto`, `core-data` | Keystore + Room 3 entities; never compiled together (S-02) |

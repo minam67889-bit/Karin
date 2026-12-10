@@ -61,4 +61,15 @@ class HybridSearchTest {
     fun `like escaping neutralises wildcards`() {
         assertEquals("50\\% off", FtsQueryBuilder.escapeLike("50% off"))
     }
+
+    @Test
+    fun `a mixed persian-english query yields one AND expression with folded terms`() {
+        assertEquals("\"nda\"* AND \"قرارداد\"*", FtsQueryBuilder.toMatchExpression("NDA، قرارداد"))
+        assertEquals("\"acme\"*", FtsQueryBuilder.toMatchExpression("Acme!"))
+    }
+
+    @Test
+    fun `punctuation-only queries produce no MATCH expression`() {
+        assertNull(FtsQueryBuilder.toMatchExpression("!!! ?? --"))
+    }
 }

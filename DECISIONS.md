@@ -231,3 +231,54 @@ cached.
 
 **Consequence.** A stub can no longer pass as the real engine, and a rate-limited cache no longer
 costs the whole native build.
+### D-062 — Language is per segment; mixed text is a first-class case
+
+**Context.** The owner speaks Persian, English and both in one sentence, and the same applies to messenger
+text. A document-level language tag would make a Persian message unreachable from an English query.
+
+**Decision.** `TranscriptSegment.language` and message rows carry `fa`, `en`, or `null` for mixed. The
+`null` case is written deliberately when neither script holds ≥80 % of the letters
+(`core-common/…/Bilingual.kt`). Retrieval folds both languages with one function
+(`FarsiNormalizer` + `Bilingual.searchTokens`); stored text is never rewritten. The assistant mirrors the
+user's language, including a deliberate mix.
+
+**Rejected.** (a) A single document language field — see above. (b) Translating everything to English at
+ingest — destroys the original wording, which is the evidence. (c) A language-detect library — a 40 MB
+dependency for a decision 30 lines of script counting make, and it guesses wrong on short utterances.
+
+### D-063 — Speech recognition must be multilingual, not "Persian model + English model"
+
+**Context.** Two monolingual models cannot handle a sentence that switches mid-clause, and the owner will not
+know in advance which language a conversation will be in.
+
+**Decision.** One multilingual ASR family (Whisper-class via sherpa-onnx, ADR-0004) with `language=auto` per
+segment, plus the `Bilingual.languageHint` as a prior. Persian-only and English-only models are rejected for
+the default profile. If a phoneme-level code-switch issue shows up in practice, the fallback is to run the
+segment twice (once per language) and keep the higher-confidence result — measured, not assumed.
+
+**Status.** Specified only; no ASR is built (`docs/AUDIO_PIPELINE.md`).
+
+### D-064 — Mycelia's spine, without always-on recording
+
+**Context.** Mycelia is the closest prior art to the stated goal ("something like Mycelia, on a phone"), but it
+is a desktop recorder whose premise is continuous capture.
+
+**Decision.** Adopt its three structural ideas — explicit **boundary reasons** per segment, a
+**multi-resolution timeline** (raw item → session → day → entity), and a **per-stage retry state machine** —
+and reject continuous raw recording, which `AUDIO_PIPELINE.md` §2 already forbids on consent and battery
+grounds. `docs/LIFELOG_MODEL.md` is the resulting design.
+
+**Consequence.** Capture is always VAD-gated and visibly indicated; the cheapest way to "remember everything"
+is a transcript with PCM deleted within a minute, not a disk full of audio.
+
+### D-065 — Non-Telegram messengers are imported by share sheet, not scraped
+
+**Context.** Messenger chats are part of the life-log, but only Telegram has a first-class integration
+(TDLib, own API keys). WhatsApp/Instagram/SMS have no supported local API.
+
+**Decision.** Third-party messenger content enters through an explicit share-sheet import or a per-app,
+opt-in notification listener — never an accessibility scrape of another app's UI. Each import records which
+app it came from as provenance.
+
+**Consequence.** Threading and edits are imperfect for imported chats (noted in `LIFELOG_MODEL.md` §5), and
+that is stated in the UI rather than hidden.

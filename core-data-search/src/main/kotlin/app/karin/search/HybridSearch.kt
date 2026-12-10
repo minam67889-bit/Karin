@@ -1,5 +1,6 @@
 package app.karin.search
 
+import app.karin.common.Bilingual
 import app.karin.common.FarsiNormalizer
 import app.karin.domain.port.ScoredId
 
@@ -58,13 +59,9 @@ public object FtsQueryBuilder {
     private const val MAX_TERMS = 12
 
     public fun toMatchExpression(rawQuery: String, prefixExpand: Boolean = true): String? {
-        val normalised = FarsiNormalizer.normalize(rawQuery)
-        if (normalised.isBlank()) return null
-        val terms = normalised.split(' ')
-            .filter { it.length >= 2 }
-            .map { it.replace("\"", "") }
-            .distinct()
-            .take(MAX_TERMS)
+        // Punctuation-aware and bilingual: "NDA، قرارداد" must yield the same two terms as
+        // "NDA قرارداد" (D-062).
+        val terms = Bilingual.searchTokens(rawQuery, minLength = 2, limit = MAX_TERMS)
         if (terms.isEmpty()) return null
         return terms.joinToString(" AND ") { t -> if (prefixExpand) "\"$t\"*" else "\"$t\"" }
     }

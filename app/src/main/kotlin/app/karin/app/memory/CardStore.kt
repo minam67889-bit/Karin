@@ -1,6 +1,7 @@
 package app.karin.app.memory
 
 import app.karin.app.store.EncryptedJson
+import app.karin.common.Bilingual
 import app.karin.common.FarsiNormalizer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -51,11 +52,12 @@ class CardStore(private val store: EncryptedJson) {
     /**
      * Keyword search that respects how Persian is actually typed: ي/ی, ك/ک, Arabic digits and
      * ZWNJ are normalised on both sides before comparison, otherwise "می‌روم" and "ميروم" never meet.
+     * Persian and English are searched with the same tokenizer, so a mixed card is found from either
+     * language (D-062).
      */
     fun search(query: String): List<Card> {
-        val q = FarsiNormalizer.normalize(query).trim()
-        if (q.isEmpty()) return all()
-        val terms = q.split(' ').filter { it.isNotBlank() }
+        val terms = Bilingual.searchTokens(query, minLength = 2, limit = 12)
+        if (terms.isEmpty()) return all()
         return all().map { card ->
             val haystack = FarsiNormalizer.normalize("${card.title} ${card.body} ${card.kind} ${card.tags.joinToString(" ")}")
             val hits = terms.count { haystack.contains(it) }

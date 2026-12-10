@@ -90,6 +90,13 @@ must not imply otherwise.
 What still did **not** run: any inference. Compiling `jni_bridge.cpp` proves the code is *valid C++
 against the real API*; it does not prove a token ever comes out of it. TR-41 stays BLOCKED.
 
+## 4e. Bilingual retrieval (D-062) — unit-tested
+
+| ID | Claim | Status |
+|---|---|---|
+| TR-45 | A mixed `Persian + English` query is tokenised into one AND expression with folded terms, and punctuation never becomes an operator | **PASS in CI** when `BilingualTest` and the added `FtsQueryBuilder` cases run (8 assertions) |
+| TR-46 | A mixed utterance is tagged `null`, never guessed as `fa` or `en` | **PASS in CI** (`BilingualTest`) — device behaviour with real speech still BLOCKED |
+
 ## 5. Where this environment stands
 
 | ID | Check | Status |
