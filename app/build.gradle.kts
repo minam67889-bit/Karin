@@ -51,8 +51,10 @@ val embedded = run {
         alias = parsed.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
     }
 
-    if (signingKey != null) {
-        val bytes = runCatching { Base64.getDecoder().decode(signingKey.replace("\s".toRegex(), "")) }.getOrNull()
+    // Local copy: a script-level val is not smart-cast inside the lambda below.
+    val key = signingKey
+    if (key != null) {
+        val bytes = runCatching { Base64.getDecoder().decode(key.replace(Regex("\\s"), "")) }.getOrNull()
         val text = bytes?.takeIf { it.isNotEmpty() }?.let { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }
         when {
             bytes == null -> logger.warn("SIGNING_KEY is not valid base64; the release build will be unsigned")
