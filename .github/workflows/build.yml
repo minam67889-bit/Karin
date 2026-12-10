@@ -105,9 +105,16 @@ jobs:
         run: |
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 2 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
-          # --offline: the dependency cache is already warm from the test step; going to the
-          # network again is what triggers Maven Central's 429 rate limit.
-          retry gradle :engine-llm:assembleDebug -Pkarin.native=true --offline --no-daemon --stacktrace 2>&1 | tee native.log
+          # Offline first: the dependency cache is warm from the test step and going back to the
+          # network is what triggers Maven Central's 429 (KI-16). But AGP resolves lint-gradle at
+          # configuration time, and that artifact is not always cached — so fall back to an online
+          # attempt instead of silently losing the whole native build.
+          if retry gradle :engine-llm:assembleDebug -Pkarin.native=true --offline --no-daemon --stacktrace 2>&1 | tee native.log; then
+            :
+          else
+            echo "::warning::offline native build failed, retrying online"
+            retry gradle :engine-llm:assembleDebug -Pkarin.native=true --no-daemon --stacktrace 2>&1 | tee -a native.log
+          fi
           grep -q "karin_llm: building against llama.cpp" native.log || { echo "::error::stub was built instead of llama.cpp"; exit 1; }
 
       - name: Report native build

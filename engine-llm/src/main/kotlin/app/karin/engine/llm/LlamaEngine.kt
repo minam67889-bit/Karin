@@ -8,6 +8,7 @@ import app.karin.domain.port.LoadParams
 import app.karin.domain.port.ModelDescriptor
 import app.karin.domain.port.PromptRequest
 import app.karin.domain.port.Token
+import app.karin.domain.port.Turn
 import app.karin.domain.port.VerifyResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
