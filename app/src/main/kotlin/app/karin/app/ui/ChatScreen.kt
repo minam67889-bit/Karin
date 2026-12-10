@@ -108,8 +108,16 @@ fun ChatScreen(controller: ChatController) {
             if (messages.isEmpty() && controller.streamingText.isEmpty()) {
                 item {
                     Text(
-                        "Nothing yet.\n\n1) Import a .gguf model from storage (Qwen2.5-3B-Instruct Q4_K_M or similar)\n" +
-                            "2) Ask something.\n\nEverything runs on this phone; there is no network path in this build.",
+                        "Nothing yet.\n\n" +
+                            "1) Get a chat model — a multilingual GGUF, e.g. Qwen2.5-7B-Instruct Q4_K_M or " +
+                            "Gemma-2-9B-it Q4_K_M (Persian needs a model that was trained on it; small English-first " +
+                            "models answer in broken Persian).\n" +
+                            "2) Import the .gguf from storage.\n" +
+                            "3) Import a multilingual whisper .bin (ggml-base or ggml-large-v3-turbo) so recordings " +
+                            "become text.\n" +
+                            "4) Ask something. Answers are built from your own cards, recordings and Telegram sync, " +
+                            "and the sources are listed under each reply.\n\n" +
+                            "Everything runs on this phone; there is no network path in this build.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Start,
                         modifier = Modifier.padding(top = 24.dp),
