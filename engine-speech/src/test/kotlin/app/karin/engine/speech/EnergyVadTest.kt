@@ -14,9 +14,9 @@ class EnergyVadTest {
         var t = 0L
         val events = mutableListOf<VadEvent>()
 
-        repeat(10) { events += vad.accept(frame(0), t); t += 30 }        // 300 ms quiet
-        repeat(20) { events += vad.accept(frame(6000), t); t += 30 }     // 600 ms speech
-        repeat(40) { events += vad.accept(frame(0), t); t += 30 }        // 1200 ms quiet
+        repeat(10) { events += vad.accept(frame(0), t).events; t += 30 }        // 300 ms quiet
+        repeat(20) { events += vad.accept(frame(6000), t).events; t += 30 }     // 600 ms speech
+        repeat(40) { events += vad.accept(frame(0), t).events; t += 30 }        // 1200 ms quiet
 
         val start = events.filterIsInstance<VadEvent.SpeechStart>().single()
         val end = events.filterIsInstance<VadEvent.SpeechEnd>().single()
@@ -31,7 +31,7 @@ class EnergyVadTest {
         val vad = EnergyVad(maxSegmentMs = 300)
         var t = 0L
         val events = mutableListOf<VadEvent>()
-        repeat(30) { events += vad.accept(frame(6000), t); t += 30 }
+        repeat(30) { events += vad.accept(frame(6000), t).events; t += 30 }
 
         val ends = events.filterIsInstance<VadEvent.SpeechEnd>()
         assertTrue(ends.isNotEmpty(), "expected a forced cut")
@@ -46,7 +46,7 @@ class EnergyVadTest {
         val vad = EnergyVad()
         var t = 0L
         val events = mutableListOf<VadEvent>()
-        repeat(160) { events += vad.accept(frame(40), t); t += 30 }   // ~4.8 s of a quiet fan
+        repeat(160) { events += vad.accept(frame(40), t).events; t += 30 }   // ~4.8 s of a quiet fan
 
         assertTrue(events.isEmpty(), "noise was mistaken for speech: $events")
         assertTrue(vad.noiseFloorDb > -62.0, "the floor should have adapted upward, is ${vad.noiseFloorDb}")
@@ -57,9 +57,9 @@ class EnergyVadTest {
         val vad = EnergyVad()
         var t = 0L
         val events = mutableListOf<VadEvent>()
-        repeat(5) { events += vad.accept(frame(0), t); t += 30 }
-        events += vad.accept(frame(9000), t); t += 30              // a door slam
-        repeat(30) { events += vad.accept(frame(0), t); t += 30 }
+        repeat(5) { events += vad.accept(frame(0), t).events; t += 30 }
+        events += vad.accept(frame(9000), t).events; t += 30              // a door slam
+        repeat(30) { events += vad.accept(frame(0), t).events; t += 30 }
 
         val end = events.filterIsInstance<VadEvent.SpeechEnd>().single()
         assertTrue(end.endMs - end.startMs < 600, "a 30 ms burst must stay short: ${end.endMs - end.startMs}")
