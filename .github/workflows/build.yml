@@ -221,10 +221,17 @@ jobs:
             unzip -l "$REL" | grep -i "lib/arm64-v8a/" > apk-libs-release.txt || true
             cat apk-libs-release.txt
             rel_size() { awk -v f="$1" '$4==f {print $1}' apk-libs-release.txt; }
-            [ "${rel_size lib/arm64-v8a/libkarin_whisper.so:-0}" -gt 1000000 ] || \
-              { echo "::error::release APK has no real whisper bridge"; status=1; }
-            [ "${rel_size lib/arm64-v8a/libtdjson.so:-0}" -gt 1000000 ] || \
-              { echo "::error::release APK has no real TDLib"; status=1; }
+            # ${func arg:-0} is a bad substitution in bash, so read the size first.
+            for lib in libkarin_whisper.so libtdjson.so; do
+              size=$(rel_size "lib/arm64-v8a/$lib")
+              if [ -z "$size" ]; then
+                echo "::error::release APK is missing $lib"; status=1
+              elif [ "$size" -le 1000000 ]; then
+                echo "::error::release APK has a stub $lib ($size bytes)"; status=1
+              else
+                echo "ok release $lib = $size bytes"
+              fi
+            done
           else
             echo "::warning::no release APK to inspect"
           fi
@@ -286,7 +293,8 @@ jobs:
             echo "### ✅ The release APK is signed" >> "$GITHUB_STEP_SUMMARY"
             grep -E "certificate DN|Verified using v[23] scheme" signing-report.txt >> "$GITHUB_STEP_SUMMARY" || true
           fi
-          mkdir -p ci-logs && cp signing-report.txt signing-shape.txt apk-libs.txt ci-logs/ 2>/dev/null || cp signing-report.txt ci-logs/
+          mkdir -p ci-logs
+          cp signing-report.txt signing-shape.txt apk-libs.txt apk-libs-release.txt ci-logs/ 2>/dev/null || true
           ( cd ci-logs && git init -q . 2>/dev/null; git add -A; git -c user.name=ci -c user.email=ci@karin.local commit -q -m "signing report $GITHUB_RUN_ID" || true
             git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs ) || true
 
