@@ -129,6 +129,10 @@ jobs:
           mkdir -p native/tdlib
           tar xzf "$RUNNER_TEMP/tdlib-arm64.tar.gz" -C native/tdlib
           ls -l native/tdlib/prebuilt/arm64-v8a/
+          # CMake links the imported library; jniLibs packaging is separate and explicit, so the .so
+          # is guaranteed to be in the APK rather than depending on AGP's imported-target behaviour.
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp native/tdlib/prebuilt/arm64-v8a/libtdjson.so app/src/main/jniLibs/arm64-v8a/
 
       - name: Assemble debug APK
         id: apk

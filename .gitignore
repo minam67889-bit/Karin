@@ -25,3 +25,6 @@ native/*.commit
 signing/*.p12
 signing/*.jks
 signing/keystore.properties
+
+# Native artefacts restored/placed by CI only (D-068)
+app/src/main/jniLibs/
