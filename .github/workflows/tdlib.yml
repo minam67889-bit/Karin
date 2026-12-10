@@ -111,10 +111,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          mkdir -p out
-          tail -c 400000 "$HOME/build.log" > out/tdlib.log 2>/dev/null || echo "(no build log captured)" > out/tdlib.log
-          { echo "run: $GITHUB_RUN_ID"; echo "status: ${{ job.status }}"; } > out/tdlib-status.txt
-          cd out && git init -q . && git checkout -q -b ci-logs-tdlib
-          git add -A || true
-          git -c user.name=ci -c user.email=ci@karin.local commit -q -m "tdlib log $GITHUB_RUN_ID" || true
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs-tdlib
+          tail -c 400000 "$HOME/build.log" > /tmp/tdlib.log 2>/dev/null
+          [ -s /tmp/tdlib.log ] || echo "(no build log captured)" > /tmp/tdlib.log
+          BASE="repos/${GITHUB_REPOSITORY}/contents/tdlib.log"
+          SHA=$(gh api "$BASE?ref=ci-logs" --jq .sha 2>/dev/null)
+          CONTENT=$(base64 -w0 /tmp/tdlib.log)
+          echo "run $GITHUB_RUN_ID, status ${{ job.status }}" >> /tmp/tdlib.log
+          if [ -n "$SHA" ]; then
+            gh api --method PUT "$BASE" -f message="tdlib log $GITHUB_RUN_ID" -f content="$CONTENT" -f branch=ci-logs -f sha="$SHA"
+          else
+            gh api --method PUT "$BASE" -f message="tdlib log $GITHUB_RUN_ID" -f content="$CONTENT" -f branch=ci-logs
+          fi

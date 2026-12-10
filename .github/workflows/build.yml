@@ -87,7 +87,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
           retry gradle test --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
       # Native compilation runs inside the same job on purpose: a second job re-resolves the
@@ -103,7 +103,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 2 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 4 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
           # Offline first: the dependency cache is warm from the test step and going back to the
           # network is what triggers Maven Central's 429 (KI-16). But AGP resolves lint-gradle at
           # configuration time, and that artifact is not always cached — so fall back to an online
@@ -158,7 +158,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 3 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 30; done; }
+          retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
           retry gradle :app:assembleDebug -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --offline --no-daemon --stacktrace 2>&1 | tee apk.log
 
       - name: Report diagnostics to issue #1
