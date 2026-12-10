@@ -89,6 +89,11 @@ fun ChatScreen(controller: ChatController) {
 
         controller.importProgress?.let { Hint("importing… ${(it * 100).toInt()}%") }
         controller.status?.let { Hint(it) }
+        // What the last answer was built from. An empty list is shown as such: an unsourced answer
+        // should look unsourced (D-073).
+        if (!controller.busy && controller.streamingText.isEmpty() && controller.sources.isNotEmpty()) {
+            Hint("context: " + controller.sources.take(6).joinToString(" · "))
+        }
         controller.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp))

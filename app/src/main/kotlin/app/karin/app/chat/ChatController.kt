@@ -24,7 +24,11 @@ class ChatController(
     private val session: AppSession,
     private val scope: CoroutineScope,
 ) {
-    var models by mutableStateOf(session.models.list()); private set
+    /** Only chat models here; whisper files live in the same directory but are not promptable. */
+    var models by mutableStateOf(session.models.byKind(app.karin.app.model.ModelKind.LLM)); private set
+
+    /** Labels of the records the last answer was built from (D-073). Empty means unsourced. */
+    var sources by mutableStateOf<List<String>>(emptyList()); private set
     var conversations by mutableStateOf(session.chats.list()); private set
     var current by mutableStateOf<Conversation?>(null); private set
     var streamingText by mutableStateOf(""); private set
@@ -39,7 +43,7 @@ class ChatController(
     val selectedModel get() = models.firstOrNull { it.id == current?.modelId } ?: models.firstOrNull()
 
     fun refresh() {
-        models = session.models.list()
+        models = session.models.byKind(app.karin.app.model.ModelKind.LLM)
         conversations = session.chats.list()
     }
 
@@ -104,6 +108,10 @@ class ChatController(
         session.chats.save(updated); current = updated; refresh()
 
         busy = true; error = null; status = "loading model…"; streamingText = ""
+        // Report exactly what the engine will be given, using the same retriever and limits.
+        sources = runCatching {
+            session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }.distinct()
+        }.getOrDefault(emptyList())
         job = scope.launch {
             val load = session.chatEngine.ensureLoaded(entry)
             if (load.isFailure) {

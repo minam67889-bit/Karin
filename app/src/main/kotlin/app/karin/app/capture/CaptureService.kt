@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -37,6 +38,7 @@ class CaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var capture: PcmCapture? = null
+    private var transcribeJob: Job? = null
     private var segmentsThisRun = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -88,6 +90,7 @@ class CaptureService : Service() {
                 },
             )
             capture = recorder
+            transcribeJob = scope.launch { autoTranscribe(session) }
             val result = recorder.run()
             capture = null
             result.exceptionOrNull()?.let { CaptureBus.fail(it.message ?: "capture stopped") }
@@ -97,7 +100,29 @@ class CaptureService : Service() {
         }
     }
 
+    /**
+     * Speech → text, automatically, while the service lives (D-072).
+     *
+     * Whisper is the heaviest thing on the phone, so it waits for a pause rather than competing with
+     * the microphone: capture has priority, always. A failure is not retried here — the queue already
+     * gave it two attempts, and a model that cannot load will not load ten minutes later.
+     */
+    private suspend fun autoTranscribe(session: app.karin.app.AppSession) {
+        delay(FIRST_TRANSCRIBE_DELAY_MS)
+        while (true) {
+            val pending = session.transcription.pendingCount()
+            val idle = !CaptureBus.state.value.inSpeech
+            if (pending > 0 && idle) {
+                val progress = session.transcription.transcribePending(maxSegments = 6)
+                progress.message?.let { notify("Listening — $it") }
+            }
+            delay(TRANSCRIBE_INTERVAL_MS)
+        }
+    }
+
     private fun stopCapture() {
+        transcribeJob?.cancel()
+        transcribeJob = null
         capture?.stop()
         job?.cancel()
         job = null
@@ -107,6 +132,7 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        transcribeJob?.cancel()
         capture?.stop()
         scope.cancel()
         CaptureBus.update { it.copy(running = false) }
@@ -155,6 +181,8 @@ class CaptureService : Service() {
         private const val CHANNEL_ID = "capture"
         private const val NOTIF_ID = 41_001
         private const val DEFAULT_RETENTION_MS = 24 * 60 * 60 * 1000L
+        private const val FIRST_TRANSCRIBE_DELAY_MS = 90_000L
+        private const val TRANSCRIBE_INTERVAL_MS = 10 * 60 * 1000L
 
         /** Seven days of untranscribed speech is the ceiling; the UI shows the real number. */
         const val RETENTION_MS = DEFAULT_RETENTION_MS
