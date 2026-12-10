@@ -59,6 +59,9 @@ class CaptureController(
         scope.launch {
             CaptureBus.state.map { it.segments }.distinctUntilChanged().collect { refresh() }
         }
+        // Self-healing schedule: an install that never touched the switch still gets the hourly queue,
+        // and an update that changes the interval replaces the old request (D-085).
+        if (session.transcriptionSettings.get().autoTranscribe) TranscriptionWorker.schedule(context)
     }
 
     fun start() {
@@ -98,18 +101,38 @@ class CaptureController(
      * Speech → text, on demand (D-072). Runs on the session scope so it survives leaving the tab; the
      * UI reads the same StateFlow for progress.
      */
-    /** Auto-conversion on/off — the stop/resume switch the owner asked for. */
+    /**
+     * The hourly queue on/off. It is no longer "convert continuously while the app is open" — that is
+     * what heated the phone and produced nothing (D-085); the button below is the fast path.
+     */
     fun setAutoTranscribe(enabled: Boolean) {
         session.transcriptionSettings.update { it.copy(autoTranscribe = enabled) }
+        if (enabled) TranscriptionWorker.schedule(context) else TranscriptionWorker.cancel(context)
         settings = session.transcriptionSettings.get()
-        message = if (enabled) "speech is converted to text continuously" else "conversion paused"
+        message = if (enabled) "the hourly queue is on" else "the hourly queue is off — only the button converts"
     }
 
-    /** Force a pass now, regardless of the auto setting. */
-    fun transcribeNow() {
-        transcriptionMessage = null
+    /** Is whisper able to open the chosen model on this phone? Answers in one pass, right now. */
+    fun testModel() {
+        transcriptionMessage = "loading the model…"
         scope.launch {
-            val progress = session.transcription.transcribePending(maxWindows = 8)
+            transcriptionMessage = session.transcription.probe()
+            refresh()
+        }
+    }
+
+    /** The hourly queue's last verdict, or a note that it never ran. */
+    val workerLastResult: String?
+        get() {
+            val state = session.transcription.state.value
+            return state.message ?: state.error
+        }
+
+    /** Force a pass now, regardless of the hourly queue — the button the owner asked for. */
+    fun transcribeNow() {
+        transcriptionMessage = "loading the model and transcribing…"
+        scope.launch {
+            val progress = session.transcription.transcribePending(maxWindows = app.karin.app.speech.TranscriptionQueue.MANUAL_WINDOWS)
             transcriptionMessage = progress.message
             refresh()
         }

@@ -64,6 +64,34 @@ fun ModelsScreen(controller: ModelsController) {
             )
         }
         controller.notice?.let { item { Hint(it) } }
+
+        // "Nothing is clear about model loading" was the complaint; this card answers the three
+        // questions in order: which file, when it loads, and did it work (D-085).
+        item {
+            SectionCard("How loading works") {
+                KeyValue("Active chat model", controller.chat.firstOrNull { it.id == controller.activeChatId }?.fileName ?: "none chosen")
+                KeyValue("Active speech model", controller.speech.firstOrNull { it.id == controller.activeSpeechId }?.fileName ?: "none chosen")
+                KeyValue("Free heap", if (controller.freeHeapMb >= 0) "${controller.freeHeapMb} MB" else "unknown")
+                controller.loadReport?.let { report ->
+                    Text(
+                        report,
+                        color = if (report.startsWith("model loaded")) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { controller.testSpeechModel() }, enabled = !controller.loadingSpeech) {
+                        Text(if (controller.loadingSpeech) "loading…" else "Load speech model now")
+                    }
+                }
+                Hint(
+                    "Nothing is loaded at startup. The chat model loads on your first message; the speech " +
+                        "model loads when you press “Transcribe now”, when the hourly queue runs, or with the " +
+                        "button above. A 800 MB whisper needs that much free RAM before it will open.",
+                )
+            }
+        }
         controller.importProgress?.let { item { Hint("importing… ${(it * 100).toInt()}%") } }
         controller.downloadingName?.let { name ->
             val pct = controller.downloadProgress?.let { " · ${(it * 100).toInt()}%" } ?: ""

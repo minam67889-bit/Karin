@@ -25,9 +25,13 @@ class EncryptedJson(
         return runCatching {
             val plain = cipher.read(file, name.toByteArray())
             json.decodeFromString(serializer, plain.toString(Charsets.UTF_8))
-        }.getOrElse {
+        }.onSuccess {
+            StoreHealth.readOk(name)
+        }.getOrElse { error ->
             // A corrupt or foreign-key document must not take the app down; the caller shows the
             // empty state and the file is left in place for recovery (never silently overwritten).
+            // Silently is the part that had to change: the screen can now say *why* it is empty (D-086).
+            StoreHealth.readFailed(name, error)
             fallback
         }
     }
@@ -37,7 +41,12 @@ class EncryptedJson(
         val file = File(dir, name)
         val tmp = File(dir, "$name.tmp")
         val bytes = json.encodeToString(serializer, value).toByteArray(Charsets.UTF_8)
-        cipher.write(tmp, name.toByteArray(), bytes)
+        runCatching { cipher.write(tmp, name.toByteArray(), bytes) }
+            .onSuccess { StoreHealth.readOk("write:$name") }
+            .onFailure {
+                StoreHealth.writeFailed(name, it)
+                throw it
+            }
         if (!tmp.renameTo(file)) {
             file.delete()
             check(tmp.renameTo(file)) { "could not replace $name" }

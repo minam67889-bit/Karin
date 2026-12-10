@@ -1,6 +1,5 @@
 package app.karin.app.speech
 
-import app.karin.app.capture.SegmentRecord
 import app.karin.app.capture.SegmentSpool
 import app.karin.app.model.ModelEntry
 import app.karin.app.model.ModelManager
@@ -24,9 +23,15 @@ import java.io.File
  * must survive the screen turning off, the process being killed and the model not being imported yet.
  * A segment whose job cannot run stays visible as pending instead of disappearing.
  *
- * If whisper is not built into this APK or no ASR model is imported, [transcribePending] returns a
- * reason and nothing is marked done — the alternative would be a transcript that silently never
- * appears.
+ * D-085 changed the shape of the whole thing after the owner reported a warm phone, a five-minute
+ * wait and no text:
+ * * **the model is loaded once and its load is a reported event** — phase, duration, and the exact
+ *   failure are part of [Progress], so "nothing happened" is no longer a possible screen;
+ * * **a failed load is not retried every thirty seconds** — each failure costs one attempt, and after
+ *   [MAX_LOAD_FAILURES] the queue refuses to try again until the owner asks (a loop that re-loads a
+ *   800 MB model forever is how a phone gets hot with nothing to show);
+ * * **a pass is bounded** — the button does [MANUAL_WINDOWS], the hourly worker does
+ *   [worker windows], and neither of them runs whisper continuously.
  */
 class TranscriptionQueue(
     private val spool: SegmentSpool,
@@ -39,11 +44,15 @@ class TranscriptionQueue(
 ) {
     private val store = InMemoryJobStore()
     private val coalescer = SegmentCoalescer(spool)
-    // One transcriber at a time. The service loop, the WorkManager worker and the button can all
-    // fire; two whisper decodes on one phone is how it gets hot for no extra text (D-083).
+    // One transcriber at a time. The worker, the button and the service can all fire; two whisper
+    // decodes on one phone is how it gets hot for no extra text (D-083).
     private val gate = kotlinx.coroutines.sync.Mutex()
     private var engine: WhisperAsrEngine? = null
     private var engineModelId: String? = null
+
+    /** Load failures since the last success, and when the next automatic attempt is allowed. */
+    private var loadFailures = 0
+    private var nextAttemptAtMs = 0L
 
     private val _state = MutableStateFlow(Progress())
     val state: StateFlow<Progress> = _state.asStateFlow()
@@ -54,15 +63,41 @@ class TranscriptionQueue(
         val failed: Int = 0,
         val pending: Int = 0,
         val message: String? = null,
+        /** idle | loading | transcribing | failed | blocked — what the tab prints verbatim. */
+        val phase: String = "idle",
+        /** The model file whisper was asked to open, so "which model?" is never a guess. */
+        val model: String? = null,
+        /** How long the last load took, in ms. A loaded model is cached for the process lifetime. */
+        val loadMs: Long = 0,
+        /** The first real error of the last pass, in the engine's own words. */
+        val error: String? = null,
+        val errorAtMs: Long = 0,
+        /** Windows this pass will attempt, and the free Java heap at the time it started. */
+        val windows: Int = 0,
+        val freeHeapMb: Int = 0,
+        val loadFailures: Int = 0,
     )
 
     fun pendingCount(): Int = spool.pendingTranscription().size
 
+    /** True when an automatic pass may run: not blocked by repeated load failures, and off back-off. */
+    fun autoAllowed(nowMs: Long = System.currentTimeMillis()): Boolean =
+        loadFailures < MAX_LOAD_FAILURES && nowMs >= nextAttemptAtMs
+
+    /** Why automatic conversion is parked, or null when it is not. */
+    fun blockedReason(nowMs: Long = System.currentTimeMillis()): String? = when {
+        loadFailures >= MAX_LOAD_FAILURES ->
+            "the model failed to load $loadFailures times — press “Test model” or “Transcribe now” to try again"
+        nowMs < nextAttemptAtMs ->
+            "next automatic attempt in ${((nextAttemptAtMs - nowMs) / 60_000) + 1} min after a failed load"
+        else -> null
+    }
+
     /**
-     * Runs the queue until it is empty. Callers are expected to run this while charging or on demand;
-     * it is a suspend function so the UI can show progress and the user can walk away.
+     * Runs a bounded number of windows. Callers choose the budget: the button asks for more than the
+     * hourly worker, because a person is waiting in one case and nobody is in the other.
      */
-    suspend fun transcribePending(maxWindows: Int = 4): Progress {
+    suspend fun transcribePending(maxWindows: Int = MANUAL_WINDOWS): Progress {
         if (!gate.tryLock()) return _state.value.copy(message = "already transcribing")
         try {
             return transcribeLocked(maxWindows)
@@ -74,26 +109,62 @@ class TranscriptionQueue(
     private suspend fun transcribeLocked(maxWindows: Int): Progress {
         val config = settings.get()
         val asrModel = models.activeAsr()
-            ?: return Progress(
-                pending = pendingCount(),
-                message = if (WhisperAsrEngine.supported())
-                    "import a multilingual whisper model (.bin) first" else "this build has no whisper native library",
-            )
-
-        val whisper = engineForModel(asrModel, config)
-            ?: return Progress(pending = pendingCount(), message = "could not load ${asrModel.fileName}")
-
-        // Short, adjacent segments are merged first (D-082): whisper on a 1 s clip answers with
-        // confident nonsense, and merging is free where a bigger model is not.
-        val windows = coalescer.windows(spool.pendingTranscription(), config).take(maxWindows)
-        if (windows.isEmpty()) return Progress(pending = 0, message = "nothing to transcribe")
-
-        // Fresh counters per pass: the previous run's "done 5" must not reappear after a stop/clear.
-        _state.value = Progress(running = true, pending = windows.size)
-        for (window in windows) {
-            store.enqueue(job(window.key))
+        if (asrModel == null) {
+            val why = if (WhisperAsrEngine.supported())
+                "no speech model is set — import a multilingual whisper .bin in Models"
+            else "this APK has no whisper native library"
+            _state.value = Progress(pending = pendingCount(), phase = "failed", error = why, errorAtMs = System.currentTimeMillis())
+            return _state.value
         }
+
+        val windows = coalescer.windows(spool.pendingTranscription(), config).take(maxWindows)
+        if (windows.isEmpty()) {
+            _state.value = Progress(pending = 0, phase = "idle", message = "nothing to transcribe", model = asrModel.fileName)
+            return _state.value
+        }
+
+        // The load is the expensive, silent part. Say it is happening, and time it.
+        _state.value = Progress(
+            running = true,
+            phase = if (engineModelId == asrModel.id && engine != null) "transcribing" else "loading",
+            model = asrModel.fileName,
+            windows = windows.size,
+            pending = windows.size,
+            freeHeapMb = freeHeapMb(),
+            loadFailures = loadFailures,
+        )
+
+        val loaded = loadEngine(asrModel, config)
+        if (loaded.isFailure) {
+            val error = loaded.exceptionOrNull()?.message ?: "model did not load"
+            loadFailures++
+            nextAttemptAtMs = System.currentTimeMillis() + backoffMs(loadFailures)
+            _state.value = Progress(
+                running = false,
+                phase = "failed",
+                model = asrModel.fileName,
+                pending = pendingCount(),
+                error = error,
+                errorAtMs = System.currentTimeMillis(),
+                loadFailures = loadFailures,
+                freeHeapMb = freeHeapMb(),
+                message = "model failed to load (attempt $loadFailures of $MAX_LOAD_FAILURES)",
+            )
+            return _state.value
+        }
+        val whisper = loaded.getOrThrow()
+        loadFailures = 0
+        nextAttemptAtMs = 0
+        val loadMs = _state.value.loadMs
+
+        _state.value = _state.value.copy(
+            phase = "transcribing",
+            message = "transcribing ${windows.size} window(s) with ${asrModel.fileName}",
+        )
+
+        for (window in windows) store.enqueue(job(window.key))
         val byKey = windows.associateBy { it.key }
+        val errors = mutableListOf<String>()
 
         var done = 0
         var failed = 0
@@ -107,11 +178,17 @@ class TranscriptionQueue(
                         window.sampleRate,
                         language = config.languageHint,
                     )
-                    val transcript = result.getOrElse { error(it.message ?: "whisper failed") }
+                    val transcript = result.getOrElse { cause ->
+                        errors += (cause.message ?: cause::class.simpleName ?: "whisper failed")
+                        throw IllegalStateException(cause.message ?: "whisper failed")
+                    }
                     val text = transcript.segments.joinToString(" ") { it.text }
                         .replace(Regex("\\s+"), " ")
                         .trim()
-                    if (text.isEmpty()) error("no speech recognised")
+                    if (text.isEmpty()) {
+                        errors += "whisper heard ${window.durationMs} ms of audio but produced no words"
+                        error("no speech recognised")
+                    }
                     val detected = transcript.language?.takeIf { it != "?" && it.isNotBlank() }
                     transcripts.save(
                         TranscriptRecord(
@@ -153,6 +230,14 @@ class TranscriptionQueue(
             done = done,
             failed = failed,
             pending = pendingCount(),
+            phase = if (failed > 0 && done == 0) "failed" else "idle",
+            model = asrModel.fileName,
+            loadMs = loadMs,
+            windows = windows.size,
+            freeHeapMb = freeHeapMb(),
+            loadFailures = loadFailures,
+            error = errors.firstOrNull(),
+            errorAtMs = if (errors.isEmpty()) 0 else System.currentTimeMillis(),
             message = when {
                 failed > 0 && done == 0 -> "whisper could not read ${failed} window(s)"
                 failed > 0 -> "$done transcribed, $failed failed"
@@ -161,6 +246,93 @@ class TranscriptionQueue(
         )
         _state.value = progress
         return progress
+    }
+
+    /**
+     * Loads the model and reports why it failed as a sentence, not as a boolean.
+     *
+     * Three failures look identical from the outside and must not: the APK has no native library, the
+     * file is gone, and whisper refused the file (corrupt download, wrong quantisation, or simply not
+     * enough RAM for a 800 MB model next to llama and TDLib).
+     */
+    private fun loadEngine(model: ModelEntry, config: TranscriptionSettings): Result<WhisperAsrEngine> {
+        engine?.let { if (engineModelId == model.id) return Result.success(it) }
+        engine?.release()
+        engine = null
+        engineModelId = null
+
+        if (!WhisperAsrEngine.supported()) return Result.failure(IllegalStateException("this build has no whisper native library"))
+        val file = File(modelsDir, model.fileName)
+        if (!file.exists()) return Result.failure(IllegalStateException("${model.fileName} is not in the model folder any more"))
+        if (file.length() < 1_000_000) return Result.failure(IllegalStateException("${model.fileName} is only ${file.length()} bytes — the download did not finish"))
+
+        val started = System.currentTimeMillis()
+        val created = runCatching {
+            WhisperAsrEngine(
+                model = file,
+                threads = config.threads,
+                initialPrompt = config.initialPrompt.takeIf { it.isNotBlank() },
+            )
+        }.getOrElse { return Result.failure(IllegalStateException("whisper threw while loading: ${it.message ?: it::class.simpleName}")) }
+
+        if (!created.isAvailable) {
+            val free = freeHeapMb()
+            val hint = if (free in 0 until (model.sizeBytes / (1024 * 1024) / 2).toInt())
+                " — only $free MB of heap is free, this model wants about ${model.sizeBytes / (1024 * 1024)} MB"
+            else ""
+            return Result.failure(
+                IllegalStateException("whisper could not open ${model.fileName}$hint (corrupt file, unsupported quantisation, or out of memory)"),
+            )
+        }
+        engine = created
+        engineModelId = model.id
+        _state.update { it.copy(loadMs = System.currentTimeMillis() - started) }
+        return Result.success(created)
+    }
+
+    /**
+     * Loads (or re-loads) the model on demand and reports the outcome. This is the button that answers
+     * "is whisper even working on this phone?" without waiting for a pass to fail.
+     */
+    suspend fun probe(): String {
+        if (!gate.tryLock()) return "already transcribing"
+        return try {
+            val config = settings.get()
+            val model = models.activeAsr() ?: return "no speech model is set — import a .bin in Models"
+            engine?.release()
+            engine = null
+            engineModelId = null
+            loadFailures = 0
+            nextAttemptAtMs = 0
+            _state.value = Progress(running = true, phase = "loading", model = model.fileName, freeHeapMb = freeHeapMb())
+            val result = loadEngine(model, config)
+            val progress = result.fold(
+                onSuccess = {
+                    Progress(
+                        phase = "idle",
+                        model = model.fileName,
+                        loadMs = _state.value.loadMs,
+                        freeHeapMb = freeHeapMb(),
+                        message = "model loaded in ${_state.value.loadMs} ms",
+                    )
+                },
+                onFailure = { error ->
+                    loadFailures++
+                    Progress(
+                        phase = "failed",
+                        model = model.fileName,
+                        error = error.message,
+                        errorAtMs = System.currentTimeMillis(),
+                        freeHeapMb = freeHeapMb(),
+                        message = "model failed to load",
+                    )
+                },
+            )
+            _state.value = progress
+            progress.message ?: "unknown outcome"
+        } finally {
+            gate.unlock()
+        }
     }
 
     private fun job(key: String): Job = Job(
@@ -172,24 +344,10 @@ class TranscriptionQueue(
         createdAtMs = System.currentTimeMillis(),
     )
 
-    private fun engineForModel(model: ModelEntry, config: TranscriptionSettings): WhisperAsrEngine? {
-        engine?.let { if (engineModelId == model.id) return it }
-        engine?.release()
-        val file = File(modelsDir, model.fileName)
-        if (!file.exists()) return null
-        val created = WhisperAsrEngine(
-            model = file,
-            threads = config.threads,
-            initialPrompt = config.initialPrompt.takeIf { it.isNotBlank() },
-        )
-        if (!created.isAvailable) return null
-        engine = created
-        engineModelId = model.id
-        return created
-    }
-
     /** Forgets the last pass's counters; used when the user clears or stops. */
     fun reset() {
+        loadFailures = 0
+        nextAttemptAtMs = 0
         _state.value = Progress(pending = pendingCount())
     }
 
@@ -197,5 +355,28 @@ class TranscriptionQueue(
         engine?.release()
         engine = null
         engineModelId = null
+    }
+
+    /** A failed load waits longer each time; a person pressing the button always jumps the queue. */
+    private fun backoffMs(failures: Int): Long = when (failures) {
+        0, 1 -> 5 * 60_000L
+        2 -> 15 * 60_000L
+        else -> 60 * 60_000L
+    }
+
+    private fun freeHeapMb(): Int = runCatching {
+        val runtime = Runtime.getRuntime()
+        ((runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()) / (1024 * 1024)).toInt()
+    }.getOrDefault(-1)
+
+    companion object {
+        /** The button is a person waiting: two windows is roughly a minute of speech. */
+        const val MANUAL_WINDOWS: Int = 2
+
+        /** The hourly worker is nobody waiting: one window, so a hot phone is never the price. */
+        const val WORKER_WINDOWS: Int = 1
+
+        /** After this many failed loads the queue stops trying by itself (D-085). */
+        const val MAX_LOAD_FAILURES: Int = 3
     }
 }

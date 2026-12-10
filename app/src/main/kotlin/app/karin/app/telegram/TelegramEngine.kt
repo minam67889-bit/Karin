@@ -76,7 +76,9 @@ class TelegramEngine(
      * closes (which releases the lock) and reconnects with the stored credentials.
      */
     suspend fun restart(apiId: Int, apiHash: String) {
-        runCatching { client?.close() }
+        // Graceful first: TDLib is told to close its database and we wait for its own confirmation,
+        // because a session killed mid-write is a session that asks for the phone number again (D-086).
+        runCatching { client?.shutdown() }
         client = null
         authJob?.cancel()
         authJob = null
@@ -410,21 +412,32 @@ class TelegramEngine(
     }
 
     /** Closes the client but keeps the login (D-084): stopping the app must not log the owner out. */
-    fun close() {
-        authJob?.cancel()
-        runCatching { client?.close() }
-        client = null
-        authJob = null
-        _connection.value = "closed"
+    /**
+     * Leaves the client running.
+     *
+     * The activity used to call a hard `close()` on disposal, which destroyed the TDLib handle while it
+     * was still writing — the next launch then looked logged out (D-086). TDLib is process-scoped now:
+     * it lives as long as the app does, and only an explicit restart or log-out shuts it down.
+     */
+    fun keepAlive() {
+        log("client kept alive across screen changes")
     }
 
-    fun stop() {
-        // post(), not send(): logging out must not wait for an answer that will never arrive.
+    /** Size of TDLib's own database directory — the evidence that a session exists on disk. */
+    fun databaseBytes(): Long = runCatching {
+        File(filesDir, "td/db").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }.getOrDefault(0L)
+
+    suspend fun stop() {
+        // Log out first (fire and forget — the answer is a state update, not a reply), then close the
+        // database properly so the next launch starts from a clean, logged-out state.
         runCatching { client?.post(parse(TdRequests.logOut())) }
+        runCatching { client?.shutdown(3_000) }
         authJob?.cancel()
-        client?.close()
-        client = null
         authJob = null
+        client = null
+        _auth.value = AuthState(step = AuthStep.NEED_PARAMETERS)
+        _connection.value = "closed"
     }
 
     companion object {

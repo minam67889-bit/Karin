@@ -47,6 +47,25 @@ fun MemoryScreen(controller: CardsController, onOpenModels: () -> Unit = {}) {
             singleLine = true,
         )
 
+        // Speech is the part that arrives by itself, and it is the part that stays empty when the model
+        // is not loaded. Saying why here is the difference between "broken" and "waiting" (D-085).
+        if (controller.transcripts.isEmpty() && controller.cards.isEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Nothing in memory yet", style = MaterialTheme.typography.titleSmall)
+                    Hint(
+                        "Typed cards go in with the box below. Speech needs whisper: " +
+                            "${controller.pendingSpeech} segment(s) of audio are waiting and " +
+                            "whisper is ${controller.speechPhase}.",
+                    )
+                    controller.speechProblem?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = onOpenModels) { Text("Open Models to check the speech model") }
+                }
+            }
+        }
+
         Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

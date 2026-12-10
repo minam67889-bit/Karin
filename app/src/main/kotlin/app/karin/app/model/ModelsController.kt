@@ -45,6 +45,29 @@ class ModelsController(
     var notice by mutableStateOf<String?>(null)
         private set
 
+    /** Result of the last "load it now" test, in the engine's own words (D-085). */
+    var loadReport by mutableStateOf<String?>(null)
+        private set
+    var loadingSpeech by mutableStateOf(false)
+        private set
+
+    /** Free Java heap; a whisper model that does not fit is the most common silent failure. */
+    val freeHeapMb: Int get() = runCatching {
+        val runtime = Runtime.getRuntime()
+        ((runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()) / (1024 * 1024)).toInt()
+    }.getOrDefault(-1)
+
+    /** Loads the active whisper model right now and reports how long it took or why it failed. */
+    fun testSpeechModel() {
+        if (loadingSpeech) return
+        loadingSpeech = true
+        loadReport = "loading…"
+        scope.launch {
+            loadReport = runCatching { session.transcription.probe() }.getOrElse { it.message ?: "failed" }
+            loadingSpeech = false
+        }
+    }
+
     val whisperLinked: Boolean get() = app.karin.engine.speech.WhisperAsrEngine.supported()
     val embedLinked: Boolean get() = app.karin.engine.llm.NativeEmbedder.supported()
 

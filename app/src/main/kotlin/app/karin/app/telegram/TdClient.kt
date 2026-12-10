@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -99,10 +101,31 @@ class TdClient private constructor(private val handle: Long) {
         }
     }
 
-    fun close() {
+    /**
+     * Asks TDLib to close its database, waits for it to say it did, and only then destroys the client
+     * (D-086).
+     *
+     * The old `close()` destroyed the handle immediately. TDLib writes its auth key and session state
+     * under `td/db`, and killing it mid-write is exactly how a working login turns into "log in
+     * again" after the app is reopened. If the answer never arrives we destroy anyway — a stuck client
+     * must not freeze the UI — but we tried.
+     */
+    suspend fun shutdown(timeoutMs: Long = 5_000): Boolean {
+        val closed = scope.async {
+            withTimeoutOrNull(timeoutMs) {
+                _updates.first { update ->
+                    update["@type"]?.jsonPrimitive?.content == "updateAuthorizationState" &&
+                        update["authorization_state"]?.jsonObject?.get("@type")?.jsonPrimitive?.content ==
+                        "authorizationStateClosed"
+                }
+            } != null
+        }
+        runCatching { send(buildJsonObject { put("@type", "close") }, 3_000) }
+        closed.await()
         runCatching { receiver?.cancel() }
         runCatching { TdJson.destroy(handle) }
         receiver = null
+        return closed
     }
 
     companion object {

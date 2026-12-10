@@ -146,13 +146,24 @@ fun TelegramScreen(controller: TelegramController) {
             KeyValue("Chats known", controller.chats.size.toString())
             KeyValue("In memory", controller.selected.size.toString())
             KeyValue("Messages stored", controller.messages.toString())
+            KeyValue("Session on disk", "${controller.databaseMb} MB in td/db")
             auth.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { controller.reconnect() }, enabled = controller.supported) {
-                Text("Restart TDLib (keeps the login)")
+            // What was actually read from disk. "Chats known: 0" used to mean either "you have no chats"
+            // or "the file could not be decrypted", and those are not the same thing (D-086).
+            controller.storeProblems.forEach { (file, why) ->
+                Text("could not read $file — $why", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { controller.reloadStored() }) { Text("Re-read stored chats") }
+                TextButton(onClick = { controller.reconnect() }, enabled = controller.supported) {
+                    Text("Restart TDLib (keeps the login)")
+                }
             }
         }
 
-        if (auth.step == AuthStep.READY) {
+        // The stored chats are shown even when the handshake has not finished: they are on disk, and
+        // hiding them behind the auth step is what made a resumed session look like a wipe.
+        if (controller.chats.isNotEmpty() || auth.step == AuthStep.READY) {
             val open = controller.openChat
             Column(Modifier.fillMaxWidth().weight(1f)) {
                 if (open == null) ChatList(controller) else ChatDetail(controller, open)
@@ -187,8 +198,9 @@ private fun ChatList(controller: TelegramController) {
         }
         if (controller.chats.isEmpty()) {
             Hint(
-                "Nothing here yet. Tap “Refresh chat list” — it asks Telegram for your conversations' " +
-                    "names only, without downloading a single message.",
+                "Nothing stored on this phone yet. Tap “Refresh chat list” — it asks Telegram for your " +
+                    "conversations' names only, without downloading a single message. If you had chats " +
+                    "before, the “What is happening” card above says whether the file could be read.",
             )
         }
         LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

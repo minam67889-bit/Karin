@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.karin.app.capture.CaptureController
+import app.karin.app.speech.TranscriptionQueue
+import app.karin.engine.speech.WhisperAsrEngine
 import app.karin.app.capture.SegmentRecord
 
 /**
@@ -125,51 +127,62 @@ fun CaptureScreen(controller: CaptureController) {
         }
 
         val transcription by controller.transcriptionProgress.collectAsState()
-        SectionCard("What is happening") {
-            val state = controller.state.collectAsState().value
-            KeyValue(
-                "Recorder",
-                when {
-                    !state.running -> "stopped"
-                    state.inSpeech -> "hearing speech…"
-                    else -> "listening (silence)"
-                },
+        SectionCard("Speech model (whisper)") {
+            KeyValue("Model", controller.speechModel)
+            KeyValue("Native whisper", if (WhisperAsrEngine.supported()) "present in this APK" else "MISSING from this APK")
+            KeyValue("State", phaseText(transcription))
+            if (transcription.loadMs > 0) KeyValue("Last load took", "${transcription.loadMs} ms")
+            if (transcription.freeHeapMb > 0) KeyValue("Free heap", "${transcription.freeHeapMb} MB")
+            transcription.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            transcription.message?.let { Hint(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { controller.testModel() }, enabled = !transcription.running) { Text("Test model load") }
+                TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
+            }
+            Hint(
+                "The model is loaded once per app run and kept in memory; loading a whisper file is the " +
+                    "part that takes seconds and used to happen invisibly. If it fails, the reason is " +
+                    "printed above instead of looking like silence.",
             )
-            KeyValue(
-                "Conversion",
-                when {
-                    !controller.settings.autoTranscribe -> "paused by you"
-                    transcription.running -> "transcribing ${transcription.pending} window(s)"
-                    controller.pendingTranscription > 0 -> "waiting for a quiet moment"
-                    else -> "idle — nothing waiting"
-                },
-            )
-            KeyValue("Speech model", controller.speechModel)
-            KeyValue("Language", controller.settings.language)
-            controller.lastTranscript?.let { last ->
-                KeyValue("Last heard", if (last.length > 120) last.take(120) + "…" else last)
-            } ?: Hint("No transcript yet.")
-            controller.transcriptionMessage?.let { Hint(it) }
-            TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
         }
 
         SectionCard("Speech → text") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = controller.settings.autoTranscribe, onCheckedChange = { controller.setAutoTranscribe(it) })
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(if (controller.settings.autoTranscribe) "Converting continuously" else "Paused — press to resume")
-                    Hint(
-                        if (controller.settings.autoTranscribe)
-                            "every few seconds while nobody is talking; press the switch to stop"
-                        else "nothing is transcribed until you resume",
-                    )
-                }
-            }
+            Button(
+                onClick = { controller.transcribeNow() },
+                enabled = !transcription.running && controller.pendingTranscription > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (transcription.running) "Working…" else "Transcribe now (${controller.pendingTranscription} waiting)") }
+
             KeyValue("Waiting (audio, no text)", controller.pendingTranscription.toString())
             KeyValue("Transcripts stored", controller.transcriptCount.toString())
             KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
-            if (transcription.running) Hint("working… ${transcription.pending} window(s) left")
+            if (transcription.windows > 0 && transcription.running) {
+                Hint("this pass reads ${transcription.windows} window(s), about ${transcription.windows * 25} s of speech at most")
+            }
             controller.transcriptionMessage?.let { Hint(it) }
+            transcription.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (controller.pendingTranscription == 0) {
+                Hint("Nothing is waiting. Audio appears here as soon as you stop talking.")
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Switch(
+                    checked = controller.settings.autoTranscribe,
+                    onCheckedChange = { controller.setAutoTranscribe(it) },
+                )
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(if (controller.settings.autoTranscribe) "Hourly queue: on" else "Hourly queue: off")
+                    Hint(
+                        if (controller.settings.autoTranscribe)
+                            "one small pass per hour, with the phone on battery saver rules — this is what runs if you never press the button"
+                        else "nothing converts unless you press the button",
+                    )
+                }
+            }
 
             Text("Whisper language", style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -186,14 +199,7 @@ fun CaptureScreen(controller: CaptureController) {
                 "Auto is honest but noisy on short clips; if you mostly speak Persian, pick fa. " +
                     "Windows shorter than ${controller.settings.minWindowMs / 1000}s are merged before whisper sees them.",
             )
-            Button(
-                onClick = { controller.transcribeNow() },
-                enabled = !transcription.running && controller.pendingTranscription > 0,
-            ) { Text("Transcribe now") }
-            if (controller.pendingTranscription == 0) {
-                Hint("Nothing is waiting. New speech appears here a few seconds after you stop talking.")
-            }
-            Hint("Audio is deleted as soon as its text exists.")
+            Hint("Audio is deleted as soon as its text exists. Text then appears in Memory → Speech.")
         }
 
         Text("Segments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -209,6 +215,19 @@ fun CaptureScreen(controller: CaptureController) {
             }
         }
     }
+}
+
+/**
+ * One sentence for "what is whisper doing". The old card said "waiting for a quiet moment" even when
+ * the model had failed to load three times, which is how a broken model looked like patience (D-085).
+ */
+private fun phaseText(progress: TranscriptionQueue.Progress): String = when {
+    progress.phase == "loading" -> "loading ${progress.model ?: "the model"}…"
+    progress.phase == "transcribing" -> "transcribing ${progress.windows} window(s)"
+    progress.phase == "failed" -> "failed" + (progress.error?.let { " — $it" } ?: "")
+    progress.loadFailures > 0 -> "not loaded (${progress.loadFailures} failed attempt(s))"
+    progress.loadMs > 0 -> "loaded and ready"
+    else -> "not loaded yet"
 }
 
 @Composable

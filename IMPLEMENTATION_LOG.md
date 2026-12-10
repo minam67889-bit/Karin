@@ -434,3 +434,15 @@ not be installed until the secret holds the real keystore.
 | Build red for the wrong reason | The release-APK assertion used `${rel_size path:-0}`, which bash rejects as a *bad substitution*. The step failed even though both APKs were complete, so run `48586886903` went red after a green build. The size is now read into a variable, and `apk-libs-release.txt` is published to `ci-logs` so a real stub can be told apart from a broken script. | Run `48588603394` **success**. |
 | Signed release | `karin-m1-9bbcbc4-release.apk`, 46,048,478 bytes, V3 signer `CN="Karin Personal, O=Karin, C=IR"`, SHA-256 `39371969758d…b96a` — the same key as `karin-m1-f9f2257-release.apk`, so it installs over the old one. | `signing-report.txt` on `ci-logs`; release assets `karin-m1-9bbcbc4-release.apk` and `-debug.apk`. |
 | Release natives | whisper 2,695,352 B, tdjson 268,264 B + 32,416,864 B, llama 5,071,024 B, all inside the release APK. | `apk-libs-release.txt`. |
+
+## M1.25 — A button instead of a loop, and a visible model load
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Heat | The capture service no longer runs whisper; the 30 s loop and its cool-down are gone with it. | Code removal in `CaptureService`. |
+| Button | `Transcribe now` reads `MANUAL_WINDOWS` (2) and stops; the hourly `TranscriptionWorker` reads `WORKER_WINDOWS` (1) with `BatteryNotLow`, scheduled `UPDATE`. | Compile + unit tests. |
+| Load visibility | `Progress` gained phase/model/loadMs/freeHeap/loadFailures/error; Record tab, Models tab and the new "Test model load" button print them. | Compile. |
+| Fail-fast | A failed load backs off 5 min → 15 min → 1 h and stops after three until the owner asks. | Compile. |
+| Memory explain itself | The Memory tab says how many segments are waiting and why they have no text; `StoreHealth` lists documents that failed to decrypt. | Compile. |
+| Telegram | Process-scoped client (`TelegramHost`), graceful `TdClient.shutdown()` waiting for `authorizationStateClosed`, no shutdown on screen disposal, stored chats visible before `READY`, diagnostics in the card. | Compile + unit tests. |
+| Manifest | `largeHeap="true"` so a large whisper model has room to open. | Manifest review. |

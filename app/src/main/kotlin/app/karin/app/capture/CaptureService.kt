@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -38,7 +37,6 @@ class CaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var capture: PcmCapture? = null
-    private var transcribeJob: Job? = null
     private var segmentsThisRun = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -90,58 +88,19 @@ class CaptureService : Service() {
                 },
             )
             capture = recorder
-            transcribeJob = scope.launch { autoTranscribe(session) }
             val result = recorder.run()
             capture = null
             result.exceptionOrNull()?.let { CaptureBus.fail(it.message ?: "capture stopped") }
             CaptureBus.update { it.copy(running = false) }
-            // The queue continues without the microphone: the last segments should not wait six
-            // hours for the next periodic run.
-            runCatching { TranscriptionWorker.runNow(this@CaptureService) }
+            // Deliberately no whisper here (D-085). The old loop decoded while the microphone was
+            // live, which is what made the phone hot and produced nothing the owner could see: the
+            // transcription is now his button or the hourly worker, never a 30-second race.
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
     }
 
-    /**
-     * Speech → text, automatically, while the service lives (D-072).
-     *
-     * Whisper is the heaviest thing on the phone, so it waits for a pause rather than competing with
-     * the microphone: capture has priority, always. A failure is not retried here — the queue already
-     * gave it two attempts, and a model that cannot load will not load ten minutes later.
-     */
-    private suspend fun autoTranscribe(session: app.karin.app.AppSession) {
-        delay(FIRST_TRANSCRIBE_DELAY_MS)
-        while (true) {
-            // Continuous by default, and pausable from the Record tab (D-082): the owner said "keep
-            // converting, let me stop and resume" — not "convert once every ten minutes".
-            val settings = session.transcriptionSettings.get()
-            val pending = session.transcription.pendingCount()
-            val idle = !CaptureBus.state.value.inSpeech
-            if (settings.autoTranscribe && pending > 0 && idle && !session.transcription.state.value.running) {
-                // Two windows per pass, then breathe: whisper on a phone is the hottest thing the app
-                // does, and a phone that burns its owner's pocket is a failed product (D-083).
-                val progress = session.transcription.transcribePending(maxWindows = 2)
-                progress.message?.let { notify("Listening — $it") }
-                delay(COOL_DOWN_MS)
-                continue
-            }
-            // Vectors for transcripts that predate the current embedding model. Cheap when there is
-            // nothing to do (one list read) and silent when no model is chosen.
-            if (idle && session.semantic.available) {
-                runCatching {
-                    session.semantic.index(
-                        session.transcripts.list().map { "speech:${it.segmentId}" to it.text },
-                    )
-                }
-            }
-            delay(TRANSCRIBE_INTERVAL_MS)
-        }
-    }
-
     private fun stopCapture() {
-        transcribeJob?.cancel()
-        transcribeJob = null
         capture?.stop()
         job?.cancel()
         job = null
@@ -151,7 +110,6 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
-        transcribeJob?.cancel()
         capture?.stop()
         scope.cancel()
         CaptureBus.update { it.copy(running = false) }
@@ -202,9 +160,6 @@ class CaptureService : Service() {
         // Seven days, not one: if whisper has no model or the phone was in a drawer, a 24-hour rule
         // would delete speech nobody ever read. Expired audio leaves a visible gap in the record.
         private const val DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000L
-        private const val FIRST_TRANSCRIBE_DELAY_MS = 20_000L
-        private const val TRANSCRIBE_INTERVAL_MS = 30_000L
-        private const val COOL_DOWN_MS = 20_000L
 
         /** Seven days of untranscribed speech is the ceiling; the UI shows the real number. */
         const val RETENTION_MS = DEFAULT_RETENTION_MS

@@ -13,6 +13,10 @@ import kotlinx.serialization.Serializable
  *   same problem, and a person who speaks mostly Persian can say so;
  * * [initialPrompt] — whisper biases towards words it has already "seen"; naming the languages and a
  *   handful of domain words is free accuracy.
+ *
+ * D-085 changed what [autoTranscribe] means: it is the **hourly queue**, not a continuous loop. The
+ * continuous loop ran whisper every 30 seconds next to a live microphone, heated the phone and never
+ * produced a transcript the owner could see. Off means "only when I press the button".
  */
 @Serializable
 data class TranscriptionSettings(

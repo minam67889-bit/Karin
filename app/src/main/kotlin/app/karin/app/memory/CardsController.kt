@@ -45,6 +45,16 @@ class CardsController(
     var showSpeech by mutableStateOf(false)
         private set
 
+    /** Audio that exists and has no text yet, and what whisper is doing — so an empty tab explains itself. */
+    var pendingSpeech by mutableStateOf(session.transcription.pendingCount())
+        private set
+
+    val speechProblem: String?
+        get() = session.transcription.state.value.error
+
+    val speechPhase: String
+        get() = session.transcription.state.value.phase
+
     fun showCards() { showSpeech = false; refresh() }
 
     fun showTranscripts() { showSpeech = true; refreshTranscripts() }
@@ -59,6 +69,7 @@ class CardsController(
     fun refresh() {
         cards = session.cards.all()
         transcripts = session.transcripts.list()
+        pendingSpeech = session.transcription.pendingCount()
     }
 
     fun add(kind: String, title: String, body: String, core: Boolean, tags: List<String> = emptyList()) {

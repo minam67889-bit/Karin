@@ -20,7 +20,8 @@ class TelegramController(
     private val scope: CoroutineScope,
 ) {
     private val store = session.telegram
-    val engine = TelegramEngine(store, filesDir)
+    // Process-scoped, so a recreated activity does not open a second client on the same database.
+    val engine: TelegramEngine = TelegramHost.engine(store, filesDir)
 
     var apiId by mutableStateOf(store.credentials()?.apiId?.toString() ?: "")
         private set
@@ -64,9 +65,11 @@ class TelegramController(
     val step: AuthStep get() = engine.auth.value.step
 
     init {
+        // Read what is already on disk before anything touches the network: the chat list and the
+        // selection must be visible even while TDLib is still connecting (D-086).
+        refresh()
         // Resume by itself. TDLib keeps its session in filesDir/td/db, so a restart does not need a
         // phone number again — it needs the client to be started with the same parameters (D-084).
-        // Without this, closing the app looked exactly like being logged out.
         if (supported) {
             val saved = store.credentials()
             if (saved != null) {
@@ -75,6 +78,19 @@ class TelegramController(
                 engine.connect(saved.apiId, saved.apiHash)
             }
         }
+    }
+
+    /** How much of the app's storage the Telegram session occupies, in MB. */
+    val databaseMb: Long get() = engine.databaseBytes() / (1024 * 1024)
+
+    /** Encrypted documents that failed to open, with the reason — an empty list is not "you have nothing". */
+    val storeProblems: List<Pair<String, String>>
+        get() = app.karin.app.store.StoreHealth.all().filter { it.first.startsWith("telegram") || it.first.startsWith("write:telegram") }
+
+    /** Re-reads everything from disk; the button that answers "did it really save my chats?". */
+    fun reloadStored() {
+        refresh()
+        notice = "re-read from disk: ${chats.size} chat(s), ${selected.size} selected, $messages message(s)"
     }
 
     /** Closes the client and starts it again — the escape hatch for a stuck or locked session. */
@@ -86,10 +102,10 @@ class TelegramController(
             return
         }
         scope.launch {
-            notice = "restarting TDLib…"
+            notice = "closing TDLib properly, then starting it again…"
             engine.restart(id, hash)
             refresh()
-            notice = "TDLib restarted"
+            notice = "TDLib restarted — the login is reused from disk"
         }
     }
 
@@ -213,12 +229,21 @@ class TelegramController(
         selected = store.selectedChats()
     }
 
-    /** Called when the session goes away: releases the database lock, keeps the login. */
-    fun dispose() = engine.close()
+    /**
+     * Nothing to do on the way out (D-086).
+     *
+     * The engine is process-scoped and TDLib is *not* shut down when the screen goes away: a database
+     * destroyed mid-write is exactly the "I have to log in again" the owner kept hitting.
+     */
+    fun dispose() = engine.keepAlive()
 
     fun forgetEverything() {
-        engine.stop()
-        store.clear()
-        refresh()
+        scope.launch {
+            notice = "logging out and wiping the local copy…"
+            runCatching { engine.stop() }
+            store.clear()
+            refresh()
+            notice = "logged out; the local account data is gone"
+        }
     }
 }

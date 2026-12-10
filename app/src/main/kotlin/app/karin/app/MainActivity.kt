@@ -94,11 +94,8 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val telegram = remember(session) { TelegramController(session, appContext.filesDir, scope) }
     val models = remember(session) { ModelsController(session, scope, session.models.modelsDir) }
 
-    // Releasing TDLib's database lock on the way out is what makes the next launch log in instead of
-    // reporting a broken session (D-084).
-    androidx.compose.runtime.DisposableEffect(session) {
-        onDispose { runCatching { telegram.dispose() } }
-    }
+    // Deliberately no DisposeEffect that shuts TDLib down (D-086): the client is process-scoped, and a
+    // database closed while TDLib is still writing is what turned the next launch into a logout.
 
     Scaffold(
         bottomBar = {

@@ -55,6 +55,20 @@ fun StatusScreen(
             KeyValue("TDLib (Telegram)", if (app.karin.app.telegram.TdJson.available) "linked" else "stub — see KI-24")
         }
 
+        // An empty tab is not always an empty store: these are the files that failed to decrypt (D-086).
+        val problems = app.karin.app.store.StoreHealth.all()
+        if (problems.isNotEmpty()) {
+            SectionCard("Files that could not be read") {
+                problems.forEach { (file, why) ->
+                    Text("$file — $why", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Hint(
+                    "These documents exist on disk but did not open, so the tab that reads them shows its " +
+                        "empty state. Nothing was deleted.",
+                )
+            }
+        }
+
         SectionCard("Models you brought") {
             if (models.isEmpty()) {
                 Hint("No model files yet. Chat needs a multilingual .gguf; speech needs a multilingual whisper .bin.")

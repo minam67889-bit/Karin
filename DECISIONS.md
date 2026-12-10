@@ -572,3 +572,54 @@ TDLib was connecting, waiting for a code, or idle — so "broken" and "quiet" lo
 * The tab opens with a **What is happening** card: TDLib linked or stub, session step, connection state,
   chats known, chats in memory, messages stored, and the last error. The Record tab has the same idea
   for speech.
+
+## D-085 — Speech-to-text became a button plus an hourly queue, and the model load is visible
+
+**Problem (the owner, after a real session).** Nothing appeared in memory. Waiting five minutes produced
+no transcript. The phone stayed warm the whole time. Model loading was a black box with no evidence that
+it happened at all. The app was running whisper every 30 seconds next to a live microphone — the hottest
+possible arrangement, for output nobody could see.
+
+**Decision.**
+* The capture service **does not transcribe at all** any more. Removing the loop is the heat fix: the
+  microphone stopped competing with two decoder threads.
+* **"Transcribe now" is the fast path.** One press reads two windows (`MANUAL_WINDOWS`), reports what it
+  did, and stops. A person waiting gets text in a minute; nobody waits while the phone is in a pocket.
+* **The automatic path is the hourly `TranscriptionWorker`** — one window per run, `BatteryNotLow`,
+  scheduled `UPDATE` so an installed update replaces the old schedule. That is the "put the rest in
+  hourly slots" the owner asked for.
+* **A failed load is an event, not a retry loop.** Each failure is counted; back-off is 5 min, then 15,
+  then an hour; after `MAX_LOAD_FAILURES` (3) the queue refuses to try by itself until the owner presses
+  a button. A loop that re-loads an 800 MB model every 30 s is how a phone burns without producing text.
+* **Loading is visible.** `TranscriptionQueue.Progress` carries `phase` (idle/loading/transcribing/
+  failed), the model file, the load duration in ms, the free heap, the failure count and the engine's own
+  error sentence. The Record tab prints them; a **Test model load** button loads on demand, and the Models
+  tab has a **Load speech model now** button plus the same diagnostics.
+* Load failures are explained in words a person can act on: no native library, file missing, truncated
+  download (under 1 MB), or `whisper could not open it` with the free heap and the model size — because
+  "not enough RAM for 800 MB" and "corrupt file" are the two things that actually happen.
+* `android:largeHeap="true"`: whisper allocates through malloc, and the process limit is what decides
+  whether a large model opens at all.
+
+**Consequence.** Text is no longer produced seconds after speech unless the owner presses the button or
+the hour turns. That is the trade he asked for — cooler phone, visible causes, bounded work.
+
+## D-086 — One TDLib client per process, a graceful close, and store errors that are not silent
+
+**Problem.** Reopening the app looked like a wipe: the session did not resume, and the chats and the
+selection disappeared, even though their files were still on disk.
+
+**Decision.**
+* **The client is process-scoped** (`TelegramHost`). It used to be created inside the Compose tree, so
+  every activity recreation opened a second client on the same `td/db` directory — and the second one is
+  the one that fails. `connect` is idempotent, so re-entering the tab costs nothing.
+* **The screen never shuts TDLib down.** `DisposableEffect`-on-exit called a hard `TdClient.close()`,
+  which destroyed the handle while TDLib was still writing its auth key. `close()` is replaced by
+  `suspend fun shutdown()`: send `close`, wait for TDLib's own `authorizationStateClosed` (5 s cap), then
+  destroy. Only "Restart TDLib" and "Forget account data" use it.
+* **Stored chats are shown regardless of the auth step.** Hiding them behind `AuthStep.READY` made a
+  resumed-but-still-connecting session look exactly like a deleted history.
+* **A read failure is recorded, not swallowed.** `EncryptedJson` used to catch every decryption error and
+  return the empty state; `StoreHealth` now keeps the file name and the exception, the Telegram card and
+  the Status tab print them, and "0 chats" can no longer mean both "you have none" and "this file did not
+  open". Nothing is deleted in the process.

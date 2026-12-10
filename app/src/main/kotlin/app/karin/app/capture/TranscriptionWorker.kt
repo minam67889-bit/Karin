@@ -8,14 +8,16 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.karin.app.KarinApplication
+import app.karin.app.speech.TranscriptionQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Speech → text without the app being open (KI-30, D-078).
+ * Speech → text without the app being open (KI-30, D-078, D-085).
  *
- * The capture service transcribes while it is running, but a phone that has been in a pocket since
- * boot, or a session stopped at night, leaves segments with audio and no text. This worker closes
- * that gap: periodic, constrained to "not low on battery", and it always reports what it managed.
+ * The shape changed after the owner reported a warm phone and an empty Memory tab: the capture service
+ * no longer decodes anything, and this worker is the *only* automatic path. It wakes up **hourly**, with
+ * a battery constraint, and does **one** window — a bounded, unsurprising amount of work. Pressing
+ * "Transcribe now" in the Record tab is still the way to get text in a minute.
  *
  * It unlocks the same encrypted store the UI does — there is no separate key path — so a device that
  * has never been unlocked cannot produce text, and WorkManager simply retries later.
@@ -28,6 +30,12 @@ class TranscriptionWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? KarinApplication ?: return Result.failure()
         val session = app.graph.unlock().getOrElse { return Result.retry() }
+        val settings = session.transcriptionSettings.get()
+        if (!settings.autoTranscribe) {
+            // The owner turned the hourly queue off; his button still works.
+            session.transcription.release()
+            return Result.success()
+        }
         return try {
             val pending = session.transcription.pendingCount()
             if (pending == 0) {
@@ -39,7 +47,9 @@ class TranscriptionWorker(
                 session.transcription.release()
                 Result.success()
             } else {
-                val progress = session.transcription.transcribePending(maxWindows = OUTPUT_DATA_MAX)
+                // A failed load parks the queue for minutes instead of retrying every thirty seconds;
+                // the worker just goes back to sleep and WorkManager calls again in an hour.
+                val progress = session.transcription.transcribePending(maxWindows = TranscriptionQueue.WORKER_WINDOWS)
                 session.transcription.release()
                 setProgress(workDataOf(progress.done, progress.failed, session.transcription.pendingCount()))
                 if (progress.failed > 0 && progress.done == 0) Result.retry() else Result.success()
@@ -57,20 +67,26 @@ class TranscriptionWorker(
 
     companion object {
         const val NAME = "karin-transcription"
-        private const val OUTPUT_DATA_MAX = 3
 
-        /** Periodic, six-hourly, keeping the existing schedule across app restarts. */
+        /**
+         * Hourly, as the owner asked: "I press it, the rest goes into hourly slots if I don't".
+         * `UPDATE`, not `KEEP`, so an installed update actually changes an existing schedule.
+         */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<TranscriptionWorker>(6, TimeUnit.HOURS, 1, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<TranscriptionWorker>(1, TimeUnit.HOURS, 15, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiresBatteryNotLow(true)   // a long whisper run on 5 % is not a feature
-                        .setRequiresDeviceIdle(false)     // charging overnight is enough, no idle needed
                         .build(),
                 )
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+                .enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+
+        /** Turns the hourly queue off without touching anything already transcribed. */
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAME)
         }
 
         /** One-off run, e.g. right after the owner stops a long recording. */
