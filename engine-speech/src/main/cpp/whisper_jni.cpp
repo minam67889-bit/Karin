@@ -104,8 +104,16 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
     params.print_realtime = false;
     params.print_timestamps = false;
     params.print_special = false;
-    params.no_context = true;              // every segment is independent (there is no dialogue here)
+    params.no_context = true;              // every call is one window; nothing carries over
     params.single_segment = false;
+    // Accuracy knobs that matter on real recordings (D-082). The defaults are tuned for clean
+    // 30-second audiobook input; a phone's kitchen is neither clean nor 30 seconds.
+    params.suppress_blank = true;          // never emit an empty "…" token run as an answer
+    params.audio_ctx = 0;                  // use the full encoder context, not a truncated one
+    params.n_max_text_ctx = 16384;        // room for the initial prompt to bias the decode
+    params.temperature_inc = 0.2f;         // fallback decoding when the first pass is low-confidence
+    params.no_speech_thold = 0.6f;         // rather "no speech" than a hallucinated sentence
+    params.max_initial_ts = 1.0f;          // do not invent a long leading silence
 
     const std::string hint = to_std(env, languageHint);
     const std::string prompt = to_std(env, initialPrompt);

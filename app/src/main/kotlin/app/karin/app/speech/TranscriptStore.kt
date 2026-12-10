@@ -11,7 +11,13 @@ import kotlinx.serialization.builtins.ListSerializer
  */
 @Serializable
 data class TranscriptRecord(
+    /** The first segment of the window; also the identity used by the semantic index. */
     val segmentId: String,
+    /**
+     * Every segment the window covered (D-082). One transcript can stand for several recordings after
+     * coalescing, and deleting it must be able to say which audio it owns.
+     */
+    val segmentIds: List<String> = emptyList(),
     val text: String,
     val language: String? = null,
     val modelId: String,

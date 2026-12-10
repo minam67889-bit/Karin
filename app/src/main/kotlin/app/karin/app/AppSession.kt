@@ -10,6 +10,7 @@ import app.karin.app.model.ModelManager
 import app.karin.app.speech.EmbeddingStore
 import app.karin.app.speech.SemanticIndex
 import app.karin.app.speech.TranscriptionQueue
+import app.karin.app.speech.TranscriptionSettingsStore
 import app.karin.app.speech.TranscriptStore
 import app.karin.app.store.EncryptedJson
 import app.karin.app.telegram.TelegramStore
@@ -49,8 +50,15 @@ class AppSession(
     val semantic = SemanticIndex(models, embeddings, File(graph.dataDir, "models"))
 
     /** Speech → text. Owns the whisper context; one instance per session. */
+    val transcriptionSettings = TranscriptionSettingsStore(json)
+
     val transcription = TranscriptionQueue(
-        segments, transcripts, models, File(graph.dataDir, "models"), semantic,
+        spool = segments,
+        transcripts = transcripts,
+        models = models,
+        modelsDir = File(graph.dataDir, "models"),
+        settings = transcriptionSettings,
+        semantic = semantic,
     )
 
     /**

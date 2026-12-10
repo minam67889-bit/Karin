@@ -33,10 +33,12 @@ class TranscriptionQueue(
     private val transcripts: TranscriptStore,
     private val models: ModelManager,
     private val modelsDir: File,
+    private val settings: TranscriptionSettingsStore,
     /** Optional: when an embedding model is chosen, each transcript is also vectorised. */
     private val semantic: SemanticIndex? = null,
 ) {
     private val store = InMemoryJobStore()
+    private val coalescer = SegmentCoalescer(spool)
     private var engine: WhisperAsrEngine? = null
     private var engineModelId: String? = null
 
@@ -57,23 +59,28 @@ class TranscriptionQueue(
      * Runs the queue until it is empty. Callers are expected to run this while charging or on demand;
      * it is a suspend function so the UI can show progress and the user can walk away.
      */
-    suspend fun transcribePending(maxSegments: Int = 64): Progress {
+    suspend fun transcribePending(maxWindows: Int = 8): Progress {
+        val config = settings.get()
         val asrModel = models.activeAsr()
             ?: return Progress(
                 pending = pendingCount(),
-                message = if (app.karin.engine.speech.WhisperAsrEngine.supported())
+                message = if (WhisperAsrEngine.supported())
                     "import a multilingual whisper model (.bin) first" else "this build has no whisper native library",
             )
 
-        val whisper = engineForModel(asrModel)
+        val whisper = engineForModel(asrModel, config)
             ?: return Progress(pending = pendingCount(), message = "could not load ${asrModel.fileName}")
 
-        val segmentList = spool.pendingTranscription().take(maxSegments)
-        if (segmentList.isEmpty()) return Progress(pending = 0, message = "nothing to transcribe")
-        _state.value = Progress(running = true, pending = segmentList.size)
-        for (record in segmentList) {
-            store.enqueue(job(record))
+        // Short, adjacent segments are merged first (D-082): whisper on a 1 s clip answers with
+        // confident nonsense, and merging is free where a bigger model is not.
+        val windows = coalescer.windows(spool.pendingTranscription(), config).take(maxWindows)
+        if (windows.isEmpty()) return Progress(pending = 0, message = "nothing to transcribe")
+
+        _state.value = Progress(running = true, pending = windows.size)
+        for (window in windows) {
+            store.enqueue(job(window.key))
         }
+        val byKey = windows.associateBy { it.key }
 
         var done = 0
         var failed = 0
@@ -81,32 +88,33 @@ class TranscriptionQueue(
             store = store,
             handlers = mapOf(
                 Stage.TRANSCRIBE to StageHandler { job ->
-                    val segment = segmentList.firstOrNull { it.id == job.targetId }
-                        ?: error("segment vanished")
-                    val pcm = spool.readPcm(segment) ?: error("audio already purged")
-                    // No hint: the recording decides, not the app (D-063). whisper's "auto" handles a
-                    // clip that switches language mid-sentence.
-                    val result = whisper.transcribe(pcm, segment.sampleRate, language = null)
+                    val window = byKey[job.targetId] ?: error("window vanished")
+                    val result = whisper.transcribe(
+                        window.pcm,
+                        window.sampleRate,
+                        language = config.languageHint,
+                    )
                     val transcript = result.getOrElse { error(it.message ?: "whisper failed") }
-                    val text = transcript.segments.joinToString(" ") { it.text }.trim()
-                    if (text.isEmpty()) {
-                        error("no speech recognised")
-                    }
-                    val detected = transcript.language
+                    val text = transcript.segments.joinToString(" ") { it.text }
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    if (text.isEmpty()) error("no speech recognised")
+                    val detected = transcript.language?.takeIf { it != "?" && it.isNotBlank() }
                     transcripts.save(
                         TranscriptRecord(
-                            segmentId = segment.id,
+                            segmentId = window.key,
+                            segmentIds = window.ids,
                             text = text,
-                            language = detected?.takeIf { it != "?" },
+                            language = detected,
                             modelId = whisper.modelId,
-                            startMs = segment.startMs,
-                            endMs = segment.endMs,
+                            startMs = window.startMs,
+                            endMs = window.endMs,
                             createdAt = System.currentTimeMillis(),
                         ),
                     )
-                    spool.markTranscribed(segment.id, detected?.takeIf { it != "?" })
-                    // Best effort: a missing embedding model must not lose the text we just produced.
-                    runCatching { semantic?.embedOne("speech:${segment.id}", text) }
+                    // Every segment in the window is now text; the audio can go with it.
+                    window.ids.forEach { spool.markTranscribed(it, detected) }
+                    runCatching { semantic?.embedOne("speech:${window.key}", text) }
                 },
             ),
             maxAttempts = 2,
@@ -117,11 +125,11 @@ class TranscriptionQueue(
                 null -> break
                 JobState.DONE -> {
                     done++
-                    _state.update { it.copy(done = done, pending = (it.pending - 1).coerceAtLeast(0)) }
+                    _state.update { it.copy(done = it.done + 1, pending = (it.pending - 1).coerceAtLeast(0)) }
                 }
                 JobState.FAILED -> {
                     failed++
-                    _state.update { it.copy(failed = failed, pending = (it.pending - 1).coerceAtLeast(0)) }
+                    _state.update { it.copy(failed = it.failed + 1, pending = (it.pending - 1).coerceAtLeast(0)) }
                 }
                 else -> Unit
             }
@@ -131,32 +139,36 @@ class TranscriptionQueue(
             running = false,
             done = done,
             failed = failed,
-            pending = spool.pendingTranscription().size,
+            pending = pendingCount(),
             message = when {
-                failed > 0 && done == 0 -> "whisper could not read these clips"
+                failed > 0 && done == 0 -> "whisper could not read ${failed} window(s)"
                 failed > 0 -> "$done transcribed, $failed failed"
-                else -> "$done segment(s) transcribed"
+                else -> "$done window(s) → text"
             },
         )
         _state.value = progress
         return progress
     }
 
-    private fun job(record: SegmentRecord): Job = Job(
+    private fun job(key: String): Job = Job(
         id = "",
         stage = Stage.TRANSCRIBE,
-        targetKind = "segment",
-        targetId = record.id,
-        version = "whisper-v1",
+        targetKind = "speech-window",
+        targetId = key,
+        version = "whisper-v2",
         createdAtMs = System.currentTimeMillis(),
     )
 
-    private fun engineForModel(model: ModelEntry): WhisperAsrEngine? {
+    private fun engineForModel(model: ModelEntry, config: TranscriptionSettings): WhisperAsrEngine? {
         engine?.let { if (engineModelId == model.id) return it }
         engine?.release()
         val file = File(modelsDir, model.fileName)
         if (!file.exists()) return null
-        val created = WhisperAsrEngine(model = file, threads = 4)
+        val created = WhisperAsrEngine(
+            model = file,
+            threads = config.threads,
+            initialPrompt = config.initialPrompt.takeIf { it.isNotBlank() },
+        )
         if (!created.isAvailable) return null
         engine = created
         engineModelId = model.id
