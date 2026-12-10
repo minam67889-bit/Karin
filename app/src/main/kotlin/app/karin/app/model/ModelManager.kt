@@ -14,6 +14,13 @@ import java.security.MessageDigest
  */
 enum class ModelKind { LLM, ASR }
 
+/** Which model the pipelines use. Kept separate from the entries so deleting a file cannot lie. */
+@Serializable
+data class ModelPrefs(
+    val activeAsr: String? = null,
+    val activeLlm: String? = null,
+)
+
 @Serializable
 data class ModelEntry(
     val id: String,
@@ -48,6 +55,7 @@ class ModelManager(
 ) {
     private val serializer = ListSerializer(ModelEntry.serializer())
     private val manifestName = "models.json"
+    private val prefsName = "model-prefs.json"
 
     fun list(): List<ModelEntry> =
         store.read(manifestName, serializer, emptyList()).sortedByDescending { it.importedAt }
@@ -109,6 +117,30 @@ class ModelManager(
     }
 
     fun byKind(kind: ModelKind): List<ModelEntry> = list().filter { it.modelKind == kind }
+
+    fun prefs(): ModelPrefs = store.read(prefsName, ModelPrefs.serializer(), ModelPrefs())
+
+    fun setActiveAsr(id: String?) {
+        val current = prefs()
+        store.write(prefsName, ModelPrefs.serializer(), current.copy(activeAsr = id))
+    }
+
+    fun setActiveLlm(id: String?) {
+        val current = prefs()
+        store.write(prefsName, ModelPrefs.serializer(), current.copy(activeLlm = id))
+    }
+
+    /**
+     * The whisper model transcription will use, or null when there is none.
+     *
+     * An explicit choice wins; otherwise the largest imported model, because a bigger whisper is
+     * slower but actually understands accented Persian, and the queue runs when the phone is idle.
+     */
+    fun activeAsr(): ModelEntry? {
+        val wanted = prefs().activeAsr
+        val asr = byKind(ModelKind.ASR)
+        return asr.firstOrNull { it.id == wanted } ?: asr.maxByOrNull { it.sizeBytes }
+    }
 
     /** "ggml-large-v3-turbo-q5_0.bin" → "large-v3-turbo"; unknown names keep their full name. */
     fun whisperProfileOf(fileName: String): String = listOf("large-v3-turbo", "large-v3", "medium", "small", "base", "tiny")

@@ -3,7 +3,6 @@ package app.karin.app.speech
 import app.karin.app.capture.SegmentRecord
 import app.karin.app.capture.SegmentSpool
 import app.karin.app.model.ModelEntry
-import app.karin.app.model.ModelKind
 import app.karin.app.model.ModelManager
 import app.karin.engine.speech.WhisperAsrEngine
 import app.karin.pipeline.InMemoryJobStore
@@ -57,7 +56,7 @@ class TranscriptionQueue(
      * it is a suspend function so the UI can show progress and the user can walk away.
      */
     suspend fun transcribePending(maxSegments: Int = 64): Progress {
-        val asrModel = models.byKind(ModelKind.ASR).firstOrNull()
+        val asrModel = models.activeAsr()
             ?: return Progress(
                 pending = pendingCount(),
                 message = if (app.karin.engine.speech.WhisperAsrEngine.supported())

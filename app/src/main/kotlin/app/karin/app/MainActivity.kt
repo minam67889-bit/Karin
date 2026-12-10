@@ -110,7 +110,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
                 Tab.RECORD -> CaptureScreen(capture)
                 Tab.TELEGRAM -> TelegramScreen(telegram)
                 Tab.MEMORY -> MemoryScreen(cards)
-                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId)
+                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId) { chat.refresh() }
             }
         }
     }
