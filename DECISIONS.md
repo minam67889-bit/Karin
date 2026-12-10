@@ -282,3 +282,35 @@ app it came from as provenance.
 
 **Consequence.** Threading and edits are imperfect for imported chats (noted in `LIFELOG_MODEL.md` §5), and
 that is stated in the UI rather than hidden.
+### D-066 — Always-on listening is a foreground service with a VAD, not a 24/7 taper
+
+**Context.** The owner wants continuous capture at home and confirmed that processing may be manual or
+batched every few hours. A raw 24 h PCM stream is ~2.7 GB/day and makes transcription the bottleneck
+rather than the point.
+
+**Decision.** One `AudioRecord` at 16 kHz mono inside a `microphone` foreground service, gated by an
+energy VAD with an adaptive noise floor; only **speech** is written, as encrypted per-utterance segments
+with the boundary reason recorded. Idle hours cost CPU and zero disk. PCM is deleted as soon as a
+transcript exists; untranscribed audio is purged after 24 h (`CaptureService.RETENTION_MS`).
+
+**Consequences.**
+- Silence and room noise never reach the disk, so a day of "nothing happened" is a few KB of index.
+- The notification cannot be dismissed or hidden. A recording the owner cannot see is malware, not a
+  feature; the UI also links the battery-optimisation exemption because Huawei kills long sessions.
+- No boot receiver: a microphone service may only start while the app is visible (API 31+), and silently
+  restarting capture after a reboot is exactly the behaviour the threat model forbids.
+- Energy VAD first because it is testable on the JVM and costs ~nothing; Silero replaces it behind the
+  same API when the ONNX runtime ships (`AUDIO_PIPELINE.md` §1). A door slam is <250 ms and is discarded.
+
+### D-067 — Segments are files, transcripts are records; audio never becomes the memory
+
+**Context.** Deciding what "the memory" is determines retention, encryption granularity and deletion
+semantics.
+
+**Decision.** The PCM segment is *evidence* with a short life; the transcript is the *record* and is what
+provenance points at. `SegmentSpool` binds each audio file to its record id as AES-GCM associated data,
+so a moved or renamed file fails to open instead of leaking. Deleting a segment deletes audio and record
+together — a row without its bytes would be a lie in the list.
+
+**Consequence.** Until ASR exists, the capture tab shows real durations and sizes but no text; that gap
+is visible in the UI rather than filled with a fake transcript.

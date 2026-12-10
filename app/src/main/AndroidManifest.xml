@@ -11,6 +11,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!--
+      Always-on listening (D-066): the microphone, the foreground service that owns it, and the
+      notification that makes it visible. REQUEST_IGNORE_BATTERY_OPTIMIZATIONS exists because Huawei's
+      power manager kills long sessions otherwise; the app must ask the user, never assume.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".app.KarinApplication"
         android:allowBackup="false"
@@ -33,6 +44,11 @@
             </intent-filter>
         </activity>
 
-        <!-- everything else stays non-exported; no receivers, no providers, no services yet -->
+        <service
+            android:name=".app.capture.CaptureService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- everything else stays non-exported; no receivers, no providers, no other services -->
     </application>
 </manifest>

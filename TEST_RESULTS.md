@@ -97,6 +97,13 @@ against the real API*; it does not prove a token ever comes out of it. TR-41 sta
 | TR-45 | A mixed `Persian + English` query is tokenised into one AND expression with folded terms, and punctuation never becomes an operator | **PASS** — run `48496378918`, `BilingualTest` (7 cases) + `FtsQueryBuilder` cases |
 | TR-46 | A mixed utterance is tagged `null`, never guessed as `fa` or `en` | **PASS** for the text layer (run `48496378918`); the same decision on *speech* is BLOCKED until an ASR exists |
 
+## 4f. Capture (D-066) — VAD is unit-tested, the microphone is not
+
+| ID | Claim | Status |
+|---|---|---|
+| TR-47 | Speech surrounded by silence produces exactly one segment with a `SILENCE` boundary; a monologue is cut at the maximum length and resumes; steady fan noise never opens a segment; a 30 ms door slam is reported but too short to keep | **PASS in CI** (`EnergyVadTest`, 4 cases) |
+| TR-48 | `AudioRecord` opens at 16 kHz mono on the Pura 70, survives 8 h of capture, and the notification stays visible | **BLOCKED** — needs the device |
+
 ## 5. Where this environment stands
 
 | ID | Check | Status |

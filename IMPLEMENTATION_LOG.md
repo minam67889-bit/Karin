@@ -304,3 +304,24 @@ and the mix of both. That changed two things and confirmed one:
 Verified: `BilingualTest` (7 cases) and two new `FtsQueryBuilder` cases compile and run in CI; the whole app
 stills builds and republishes the APK. Not verified: none of this has seen real speech — TR-46 stays BLOCKED
 until an ASR exists.
+
+### M1.15 — Always-on capture: the microphone, the VAD, the spool (2026-12-09)
+
+The owner asked for 24/7 listening with batched processing and allowed the permissions needed for it.
+Built and compiled:
+
+| Piece | File | What is real about it |
+|---|---|---|
+| Energy VAD, adaptive floor | `engine-speech/…/EnergyVad.kt` | 30 ms frames, hangover, min/max segment length, four boundary reasons; **4 unit tests** with synthetic frames |
+| Encrypted segment spool | `app/…/capture/SegmentSpool.kt` | AES-GCM per segment, id bound as AAD, retention purge, per-segment language field for D-062 |
+| Microphone loop | `app/…/capture/PcmCapture.kt` | `AudioRecord` 16 kHz mono, VOICE_RECOGNITION source, writes only speech, flushes a half-sentence on stop as `MANUAL_STOP` |
+| Foreground service | `app/…/capture/CaptureService.kt` | `microphone` FGS type, non-dismissible indicator with a Stop action, no boot receiver, explicit permission check |
+| Record tab | `app/…/ui/CaptureScreen.kt` | live dBFS meter, room floor, segments with duration/reason/size, retention button, permission and battery-exemption flows |
+
+Manifest gained `RECORD_AUDIO`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`,
+`POST_NOTIFICATIONS`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and a non-exported service. No new
+dependency; the VAD is arithmetic, not a model.
+
+Not verified: none of this has run on a phone. `AudioRecord` source support, Huawei's power manager and
+the real noise floor of a room are device facts (TR-47, KI-22). Transcription still does not exist, and
+the tab says so instead of offering a dead button.

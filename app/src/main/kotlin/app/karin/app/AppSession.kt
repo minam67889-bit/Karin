@@ -1,6 +1,7 @@
 package app.karin.app
 
 import android.content.Context
+import app.karin.app.capture.SegmentSpool
 import app.karin.app.chat.ChatEngine
 import app.karin.app.chat.ChatStore
 import app.karin.app.memory.CardStore
@@ -26,6 +27,8 @@ class AppSession(
     val models = ModelManager(context.applicationContext, json, File(graph.dataDir, "models").apply { mkdirs() })
     val chats = ChatStore(json)
     val cards = CardStore(json)
+    /** Speech segments (encrypted PCM until transcribed) — the always-on capture's landing zone. */
+    val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
     val chatEngine = ChatEngine(graph.llmEngine, models)
 
     fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }

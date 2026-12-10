@@ -19,8 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import app.karin.app.capture.CaptureController
 import app.karin.app.chat.ChatController
 import app.karin.app.memory.CardsController
+import app.karin.app.ui.CaptureScreen
 import app.karin.app.ui.ChatScreen
 import app.karin.app.ui.LockScreen
 import app.karin.app.ui.MemoryScreen
@@ -67,7 +70,12 @@ fun KarinRoot(graph: AppGraph) {
     }
 }
 
-private enum class Tab(val label: String) { CHAT("Chat"), MEMORY("Memory"), STATUS("Status") }
+private enum class Tab(val label: String) {
+    CHAT("Chat"),
+    RECORD("Record"),
+    MEMORY("Memory"),
+    STATUS("Status"),
+}
 
 @Composable
 private fun AppShell(graph: AppGraph, session: AppSession) {
@@ -75,6 +83,8 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     var tab by remember { mutableStateOf(Tab.CHAT) }
     val chat = remember(session) { ChatController(session, scope) }
     val cards = remember(session) { CardsController(session) }
+    val appContext = LocalContext.current.applicationContext
+    val capture = remember(session) { CaptureController(appContext, session, scope) }
 
     Scaffold(
         bottomBar = {
@@ -93,6 +103,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 Tab.CHAT -> ChatScreen(chat)
+                Tab.RECORD -> CaptureScreen(capture)
                 Tab.MEMORY -> MemoryScreen(cards)
                 Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId)
             }
