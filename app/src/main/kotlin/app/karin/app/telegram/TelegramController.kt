@@ -63,6 +63,36 @@ class TelegramController(
     val supported: Boolean get() = engine.available
     val step: AuthStep get() = engine.auth.value.step
 
+    init {
+        // Resume by itself. TDLib keeps its session in filesDir/td/db, so a restart does not need a
+        // phone number again — it needs the client to be started with the same parameters (D-084).
+        // Without this, closing the app looked exactly like being logged out.
+        if (supported) {
+            val saved = store.credentials()
+            if (saved != null) {
+                apiId = saved.apiId.toString()
+                apiHash = saved.apiHash
+                engine.connect(saved.apiId, saved.apiHash)
+            }
+        }
+    }
+
+    /** Closes the client and starts it again — the escape hatch for a stuck or locked session. */
+    fun reconnect() {
+        val id = apiId.toIntOrNull()
+        val hash = apiHash
+        if (id == null || hash.length < 16) {
+            notice = "api_id/api_hash are missing; they cannot be recovered from the session"
+            return
+        }
+        scope.launch {
+            notice = "restarting TDLib…"
+            engine.restart(id, hash)
+            refresh()
+            notice = "TDLib restarted"
+        }
+    }
+
     fun connect() {
         val id = apiId.toIntOrNull() ?: return
         if (apiHash.length < 16) return
@@ -182,6 +212,9 @@ class TelegramController(
         messages = store.messages().size
         selected = store.selectedChats()
     }
+
+    /** Called when the session goes away: releases the database lock, keeps the login. */
+    fun dispose() = engine.close()
 
     fun forgetEverything() {
         engine.stop()

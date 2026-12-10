@@ -118,10 +118,13 @@ class CaptureService : Service() {
             val settings = session.transcriptionSettings.get()
             val pending = session.transcription.pendingCount()
             val idle = !CaptureBus.state.value.inSpeech
-            if (settings.autoTranscribe && pending > 0 && idle) {
-                val progress = session.transcription.transcribePending(maxWindows = 3)
+            if (settings.autoTranscribe && pending > 0 && idle && !session.transcription.state.value.running) {
+                // Two windows per pass, then breathe: whisper on a phone is the hottest thing the app
+                // does, and a phone that burns its owner's pocket is a failed product (D-083).
+                val progress = session.transcription.transcribePending(maxWindows = 2)
                 progress.message?.let { notify("Listening — $it") }
-                continue   // more may be waiting; loop again without the full interval
+                delay(COOL_DOWN_MS)
+                continue
             }
             // Vectors for transcripts that predate the current embedding model. Cheap when there is
             // nothing to do (one list read) and silent when no model is chosen.
@@ -200,7 +203,8 @@ class CaptureService : Service() {
         // would delete speech nobody ever read. Expired audio leaves a visible gap in the record.
         private const val DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000L
         private const val FIRST_TRANSCRIBE_DELAY_MS = 20_000L
-        private const val TRANSCRIBE_INTERVAL_MS = 15_000L
+        private const val TRANSCRIBE_INTERVAL_MS = 30_000L
+        private const val COOL_DOWN_MS = 20_000L
 
         /** Seven days of untranscribed speech is the ceiling; the UI shows the real number. */
         const val RETENTION_MS = DEFAULT_RETENTION_MS

@@ -55,6 +55,9 @@ class TelegramEngine(
     private val _log = MutableStateFlow<List<String>>(emptyList())
     val log: StateFlow<List<String>> = _log.asStateFlow()
 
+    private val _connection = MutableStateFlow("offline")
+    val connection: StateFlow<String> = _connection.asStateFlow()
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
@@ -65,6 +68,23 @@ class TelegramEngine(
 
     private fun log(line: String) = _log.update { (it + line).takeLast(60) }
 
+    /**
+     * Stops the client and starts it again.
+     *
+     * `libtdjson` holds a lock on the message database; a process that was killed while it was open can
+     * leave the next start confused, and there was no way out of that state except reinstalling. This
+     * closes (which releases the lock) and reconnects with the stored credentials.
+     */
+    suspend fun restart(apiId: Int, apiHash: String) {
+        runCatching { client?.close() }
+        client = null
+        authJob?.cancel()
+        authJob = null
+        _auth.value = AuthState(step = AuthStep.NEED_PARAMETERS)
+        autoSynced = false
+        connect(apiId, apiHash)
+    }
+
     /** Starts TDLib and walks the authorization handshake as far as it can without the user. */
     fun connect(apiId: Int, apiHash: String) {
         if (!available) {
@@ -73,6 +93,8 @@ class TelegramEngine(
         }
         if (client != null) return
         store.saveCredentials(TelegramCredentials(apiId, apiHash))
+        val dbDir = File(filesDir, "td/db").apply { mkdirs() }
+        log("starting TDLib (session in " + dbDir.name + "), this reuses the existing login")
         val opened = TdClient.open() ?: run {
             log("could not create a TDLib client")
             return
@@ -125,7 +147,9 @@ class TelegramEngine(
             }
             "updateConnectionState" -> {
                 val state = update["state"]?.jsonObject?.get("@type")?.jsonPrimitive?.content
-                log("connection: ${state?.removePrefix("connectionState")?.lowercase() ?: "?"}")
+                    ?.removePrefix("connectionState")?.lowercase() ?: "?"
+                _connection.value = state
+                log("connection: $state")
             }
             "error" -> {
                 val code = update["code"]?.jsonPrimitive?.longOrNull ?: 0
@@ -383,6 +407,15 @@ class TelegramEngine(
     private fun extractChatIds(response: JsonObject?): List<Long> {
         val array = response?.get("chat_ids") as? JsonArray ?: return emptyList()
         return array.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
+    }
+
+    /** Closes the client but keeps the login (D-084): stopping the app must not log the owner out. */
+    fun close() {
+        authJob?.cancel()
+        runCatching { client?.close() }
+        client = null
+        authJob = null
+        _connection.value = "closed"
     }
 
     fun stop() {

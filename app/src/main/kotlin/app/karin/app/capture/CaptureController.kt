@@ -49,6 +49,11 @@ class CaptureController(
     var settings by mutableStateOf(session.transcriptionSettings.get())
         private set
 
+    /** The model speech is going through, and the last thing it produced — the "is it working?" line. */
+    val speechModel: String get() = session.models.activeAsr()?.fileName ?: "no speech model"
+    val lastTranscript: String? get() = session.transcripts.list().firstOrNull()?.text
+    val lastTranscriptAt: Long? get() = session.transcripts.list().firstOrNull()?.startMs
+
     init {
         // The service writes segments on a background thread; this is the one place that notices.
         scope.launch {
@@ -111,6 +116,14 @@ class CaptureController(
     }
 
     fun transcribe() = transcribeNow()
+
+    /** Clears the counters and the message so the next pass starts from zero. */
+    fun clearProgress() {
+        session.transcription.reset()
+        transcriptionMessage = null
+        message = null
+        refresh()
+    }
 
     /** Language hint for whisper: "auto" by default, or fa/en when the owner knows better. */
     fun setLanguage(language: String) {

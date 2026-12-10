@@ -137,6 +137,21 @@ fun TelegramScreen(controller: TelegramController) {
 
         controller.notice?.let { Hint(it) }
 
+        // The tab used to show inputs and a count and nothing about what the client was doing, which
+        // made "is it broken or just quiet?" unanswerable. This says it in one place (D-084).
+        SectionCard("What is happening") {
+            KeyValue("TDLib", if (controller.supported) "linked" else "stub — not in this build")
+            KeyValue("Session", auth.step.name.lowercase().replace('_', ' '))
+            KeyValue("Connection", controller.engine.connection.collectAsState().value)
+            KeyValue("Chats known", controller.chats.size.toString())
+            KeyValue("In memory", controller.selected.size.toString())
+            KeyValue("Messages stored", controller.messages.toString())
+            auth.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { controller.reconnect() }, enabled = controller.supported) {
+                Text("Restart TDLib (keeps the login)")
+            }
+        }
+
         if (auth.step == AuthStep.READY) {
             val open = controller.openChat
             Column(Modifier.fillMaxWidth().weight(1f)) {

@@ -39,6 +39,9 @@ class TranscriptionQueue(
 ) {
     private val store = InMemoryJobStore()
     private val coalescer = SegmentCoalescer(spool)
+    // One transcriber at a time. The service loop, the WorkManager worker and the button can all
+    // fire; two whisper decodes on one phone is how it gets hot for no extra text (D-083).
+    private val gate = kotlinx.coroutines.sync.Mutex()
     private var engine: WhisperAsrEngine? = null
     private var engineModelId: String? = null
 
@@ -59,7 +62,16 @@ class TranscriptionQueue(
      * Runs the queue until it is empty. Callers are expected to run this while charging or on demand;
      * it is a suspend function so the UI can show progress and the user can walk away.
      */
-    suspend fun transcribePending(maxWindows: Int = 8): Progress {
+    suspend fun transcribePending(maxWindows: Int = 4): Progress {
+        if (!gate.tryLock()) return _state.value.copy(message = "already transcribing")
+        try {
+            return transcribeLocked(maxWindows)
+        } finally {
+            gate.unlock()
+        }
+    }
+
+    private suspend fun transcribeLocked(maxWindows: Int): Progress {
         val config = settings.get()
         val asrModel = models.activeAsr()
             ?: return Progress(
@@ -76,6 +88,7 @@ class TranscriptionQueue(
         val windows = coalescer.windows(spool.pendingTranscription(), config).take(maxWindows)
         if (windows.isEmpty()) return Progress(pending = 0, message = "nothing to transcribe")
 
+        // Fresh counters per pass: the previous run's "done 5" must not reappear after a stop/clear.
         _state.value = Progress(running = true, pending = windows.size)
         for (window in windows) {
             store.enqueue(job(window.key))
@@ -173,6 +186,11 @@ class TranscriptionQueue(
         engine = created
         engineModelId = model.id
         return created
+    }
+
+    /** Forgets the last pass's counters; used when the user clears or stops. */
+    fun reset() {
+        _state.value = Progress(pending = pendingCount())
     }
 
     fun release() {

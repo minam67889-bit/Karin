@@ -125,6 +125,34 @@ fun CaptureScreen(controller: CaptureController) {
         }
 
         val transcription by controller.transcriptionProgress.collectAsState()
+        SectionCard("What is happening") {
+            val state = controller.state.collectAsState().value
+            KeyValue(
+                "Recorder",
+                when {
+                    !state.running -> "stopped"
+                    state.inSpeech -> "hearing speech…"
+                    else -> "listening (silence)"
+                },
+            )
+            KeyValue(
+                "Conversion",
+                when {
+                    !controller.settings.autoTranscribe -> "paused by you"
+                    transcription.running -> "transcribing ${transcription.pending} window(s)"
+                    controller.pendingTranscription > 0 -> "waiting for a quiet moment"
+                    else -> "idle — nothing waiting"
+                },
+            )
+            KeyValue("Speech model", controller.speechModel)
+            KeyValue("Language", controller.settings.language)
+            controller.lastTranscript?.let { last ->
+                KeyValue("Last heard", if (last.length > 120) last.take(120) + "…" else last)
+            } ?: Hint("No transcript yet.")
+            controller.transcriptionMessage?.let { Hint(it) }
+            TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
+        }
+
         SectionCard("Speech → text") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = controller.settings.autoTranscribe, onCheckedChange = { controller.setAutoTranscribe(it) })
