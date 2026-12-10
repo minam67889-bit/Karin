@@ -47,8 +47,13 @@ jobs:
             echo "::error title=No keystore::SIGNING_KEY is not a keystore blob and signing/karin-release.p12.enc is missing"
             exit 0
           fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
-            -in signing/karin-release.p12.enc -out /tmp/release.p12 -pass env:SIGNING_KEY
+          # A wrong secret must not fail the build: the APK is still useful, and the failure is
+          # reported by the signing report instead (an error annotation, not a red run).
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+                 -in signing/karin-release.p12.enc -out /tmp/release.p12 -pass env:SIGNING_KEY 2>/dev/null; then
+            echo "::error title=Wrong SIGNING_KEY::it is neither a keystore blob nor the passphrase that decrypts signing/karin-release.p12.enc"
+            exit 0
+          fi
           mkdir -p signing
           mv /tmp/release.p12 signing/karin-release.p12
           if ! sha256sum -c signing/keystore.sha256 >/dev/null 2>&1; then
