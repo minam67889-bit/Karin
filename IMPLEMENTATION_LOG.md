@@ -426,3 +426,11 @@ not be installed until the secret holds the real keystore.
 | Heat | Mutex so only one pass runs; 30 s loop, 20 s cool-down, 2 windows per pass; worker does 3. | Code; a hotter/longer run needs a device. |
 | Telegram session | Auto-reconnect from stored credentials, `close()` on dispose (keeps login), `restart()` escape hatch, connection state surfaced. | Compile + unit tests; device still needed for the real handshake. |
 | Clarity | "What is happening" cards in both tabs; counters are Compose state and reset per pass. | UI code. |
+
+## M1.24 — The signed APK that the assertions were hiding
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Build red for the wrong reason | The release-APK assertion used `${rel_size path:-0}`, which bash rejects as a *bad substitution*. The step failed even though both APKs were complete, so run `48586886903` went red after a green build. The size is now read into a variable, and `apk-libs-release.txt` is published to `ci-logs` so a real stub can be told apart from a broken script. | Run `48588603394` **success**. |
+| Signed release | `karin-m1-9bbcbc4-release.apk`, 46,048,478 bytes, V3 signer `CN="Karin Personal, O=Karin, C=IR"`, SHA-256 `39371969758d…b96a` — the same key as `karin-m1-f9f2257-release.apk`, so it installs over the old one. | `signing-report.txt` on `ci-logs`; release assets `karin-m1-9bbcbc4-release.apk` and `-debug.apk`. |
+| Release natives | whisper 2,695,352 B, tdjson 268,264 B + 32,416,864 B, llama 5,071,024 B, all inside the release APK. | `apk-libs-release.txt`. |

@@ -11,10 +11,10 @@
 
 **The app has three working surfaces now** — chat with a user-imported GGUF (streaming, stop,
 tok/s), an encrypted memory of typed cards with Persian-aware search, and an honest status screen —
-on top of 93 unit-test methods that pass on CI, and it now ships a **real** llama.cpp build. The debug APK is published on every push to the
-`apk-latest` release (25,170,508 bytes, arm64, minSdk 31, Compose shell). The native
-JNI stub also compiles and ships; compiling against the real llama.cpp is blocked by Maven Central
-rate limiting (KI-16), not by our code. M1 stays **IN_PROGRESS** because
+on top of unit tests that pass on CI, and it ships **real** native engines (llama.cpp, whisper.cpp,
+TDLib). Every `[apk]` push publishes a **signed** release APK to the `apk-latest` release — the
+current one is `karin-m1-9bbcbc4-release.apk`, 46,048,478 bytes, arm64, minSdk 31, signed with
+`CN="Karin Personal, O=Karin, C=IR"`. M1 stays **IN_PROGRESS** because
 nothing has been installed on the Pura 70, the native engine is not built, and storage, Telegram and
 audio do not exist yet. This workspace has no JDK/SDK/NDK, so builds run on GitHub Actions and the
 agent iterates through CI diagnostics.
@@ -63,7 +63,8 @@ Status vocabulary is exactly `NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED`; 
 | Every catalog coordinate appears in `docs/DEPENDENCIES.md` | `scripts/gen-dep-inventory.py` (executed) | **28/28** |
 | Any Kotlin file compiles | GitHub Actions, JDK 17 + SDK 35 | **PASS** |
 | Unit tests pass | GitHub Actions | **91 executions, 0 failed** |
-| APK assembles | GitHub Actions | **PASS** (25,170,508 bytes, arm64-only native) |
+| APK assembles | GitHub Actions run `48588603394` | **PASS** — signed release 46,048,478 B, debug 82,893,799 B, arm64-only native |
+| Release APK is signed by the project key | `signing-report.txt` on `ci-logs` | **PASS** — V3, SHA-256 `39371969758d…b96a`, same key as the previous release |
 | Native engine compiles + packages | GitHub Actions run `48491679820` | **PASS** — `libllama.so` 12.8 MB, `libggml-base` 1.8 MB, `libggml-cpu` 1.9 MB, `libomp` 961 KB and `libkarin_llm.so` are inside the APK |
 | Chat / memory / import flows run on a device | — | **NOT EXECUTED** (TR-40…TR-44, KI-17) |
 | Native build against pinned llama.cpp | GitHub Actions | **BLOCKED** — HTTP 429 before the C++ stage |
