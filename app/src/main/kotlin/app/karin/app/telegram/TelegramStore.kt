@@ -2,6 +2,8 @@ package app.karin.app.telegram
 
 import app.karin.app.store.EncryptedJson
 import app.karin.telegram.ChatKind
+import app.karin.telegram.TelegramChat
+import app.karin.telegram.TelegramMessage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable

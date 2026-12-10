@@ -185,7 +185,8 @@ class TelegramEngine(
     }
 
     fun stop() {
-        runCatching { client?.send(parse(TdRequests.logOut())) }
+        // post(), not send(): logging out must not wait for an answer that will never arrive.
+        runCatching { client?.post(parse(TdRequests.logOut())) }
         authJob?.cancel()
         client?.close()
         client = null
