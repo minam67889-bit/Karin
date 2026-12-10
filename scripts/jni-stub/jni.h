@@ -25,6 +25,8 @@ struct JNIEnv {
     jsize GetArrayLength(jarray);
     void GetFloatArrayRegion(jfloatArray, jsize, jsize, jfloat*);
     jbyteArray NewByteArray(jsize);
+    jfloatArray NewFloatArray(jsize);
+    void SetFloatArrayRegion(jfloatArray, jsize, jsize, const jfloat*);
     void GetByteArrayRegion(jbyteArray, jsize, jsize, jbyte*);
     void SetByteArrayRegion(jbyteArray, jsize, jsize, const signed char*);
 };

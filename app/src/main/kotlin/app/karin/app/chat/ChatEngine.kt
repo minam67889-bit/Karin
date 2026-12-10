@@ -88,7 +88,7 @@ class ChatEngine(
      * `<data id=…>` fence and a source label — an answer that cannot name its source is visibly
      * unsourced rather than confident (docs/MEMORY_ENGINE.md §5.4).
      */
-    private fun buildContext(coreCards: List<Card>, query: String): List<ContextBlock> {
+    private suspend fun buildContext(coreCards: List<Card>, query: String): List<ContextBlock> {
         val pinned = coreCards.map { card ->
             ContextBlock(
                 id = card.id,

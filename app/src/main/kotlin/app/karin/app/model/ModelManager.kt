@@ -12,13 +12,15 @@ import java.security.MessageDigest
  * What a file in the model directory is for. One manager, several kinds: the owner imports a file and
  * the app must not treat a whisper `.bin` as a chat model (or worse, load it into llama.cpp).
  */
-enum class ModelKind { LLM, ASR }
+enum class ModelKind { LLM, ASR, EMBED }
 
 /** Which model the pipelines use. Kept separate from the entries so deleting a file cannot lie. */
 @Serializable
 data class ModelPrefs(
     val activeAsr: String? = null,
     val activeLlm: String? = null,
+    /** A GGUF embedding model (bge/e5/gte/…); null means search stays keyword-only (D-077). */
+    val activeEmbed: String? = null,
 )
 
 @Serializable
@@ -123,6 +125,38 @@ class ModelManager(
     fun setActiveAsr(id: String?) {
         val current = prefs()
         store.write(prefsName, ModelPrefs.serializer(), current.copy(activeAsr = id))
+    }
+
+    fun setActiveEmbed(id: String?) {
+        val current = prefs()
+        store.write(prefsName, ModelPrefs.serializer(), current.copy(activeEmbed = id))
+    }
+
+    fun activeEmbed(): ModelEntry? {
+        val wanted = prefs().activeEmbed ?: return null
+        return list().firstOrNull { it.id == wanted }
+    }
+
+    /**
+     * Marks an imported GGUF as the search/embedding model.
+     *
+     * The kind is part of the entry, not a guess from the file name: a chat model that is quietly used
+     * for embeddings produces vectors that rank nonsense, and the owner would have no way to see why.
+     * If it was the chat model it stops being one, because one file cannot be both.
+     */
+    fun promoteToEmbed(id: String) {
+        if (list().none { it.id == id }) return
+        val updated = list().map {
+            when (it.id) {
+                id -> it.copy(kind = ModelKind.EMBED.name)
+                else -> it
+            }
+        }
+        store.write(manifestName, serializer, updated)
+        val current = prefs()
+        setActiveEmbed(id)
+        if (current.activeLlm == id) setActiveLlm(null)
+        if (current.activeAsr == id) setActiveAsr(null)
     }
 
     fun setActiveLlm(id: String?) {

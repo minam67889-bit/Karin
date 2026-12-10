@@ -7,6 +7,8 @@ import app.karin.app.chat.SessionRetriever
 import app.karin.app.chat.ChatStore
 import app.karin.app.memory.CardStore
 import app.karin.app.model.ModelManager
+import app.karin.app.speech.EmbeddingStore
+import app.karin.app.speech.SemanticIndex
 import app.karin.app.speech.TranscriptionQueue
 import app.karin.app.speech.TranscriptStore
 import app.karin.app.store.EncryptedJson
@@ -39,14 +41,24 @@ class AppSession(
     val transcripts = TranscriptStore(json)
 
     /** Speech → text. Owns the whisper context; one instance per session. */
-    val transcription = TranscriptionQueue(segments, transcripts, models, File(graph.dataDir, "models"))
+    val transcription = TranscriptionQueue(
+        segments, transcripts, models, File(graph.dataDir, "models"), semantic,
+    )
+
+    val embeddings = EmbeddingStore(json)
+
+    /**
+     * Sentence vectors over the owner's speech. Null-safe by design: without an embedding model it
+     * reports unavailable and search stays keyword-only instead of pretending to be semantic (D-077).
+     */
+    val semantic = SemanticIndex(models, embeddings, File(graph.dataDir, "models"))
 
     /**
      * Everything the model is allowed to know about the owner's life. Built before the chat engine so
      * the engine cannot be constructed without it: a chat tab that silently ignores the transcripts
      * would look identical to a working one (D-073).
      */
-    val retriever = SessionRetriever(transcripts, cards, telegram)
+    val retriever = SessionRetriever(transcripts, cards, telegram, semantic)
 
     val chatEngine = ChatEngine(graph.llmEngine, models, retriever)
 

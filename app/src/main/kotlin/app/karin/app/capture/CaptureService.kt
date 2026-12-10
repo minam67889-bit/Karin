@@ -95,6 +95,9 @@ class CaptureService : Service() {
             capture = null
             result.exceptionOrNull()?.let { CaptureBus.fail(it.message ?: "capture stopped") }
             CaptureBus.update { it.copy(running = false) }
+            // The queue continues without the microphone: the last segments should not wait six
+            // hours for the next periodic run.
+            runCatching { TranscriptionWorker.runNow(this@CaptureService) }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -115,6 +118,15 @@ class CaptureService : Service() {
             if (pending > 0 && idle) {
                 val progress = session.transcription.transcribePending(maxSegments = 6)
                 progress.message?.let { notify("Listening — $it") }
+            }
+            // Vectors for transcripts that predate the current embedding model. Cheap when there is
+            // nothing to do (one list read) and silent when no model is chosen.
+            if (idle && session.semantic.available) {
+                runCatching {
+                    session.semantic.index(
+                        session.transcripts.list().map { "speech:${it.segmentId}" to it.text },
+                    )
+                }
             }
             delay(TRANSCRIBE_INTERVAL_MS)
         }

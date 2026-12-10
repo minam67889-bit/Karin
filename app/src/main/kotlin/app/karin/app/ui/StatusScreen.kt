@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,6 +27,9 @@ fun StatusScreen(
 ) {
     val models = session.models.list()
     val asrActive = session.models.activeAsr()
+    val embedActive = session.models.activeEmbed()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var indexStatus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -62,12 +66,37 @@ fun StatusScreen(
                             Text("Use for speech", style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    if (entry.modelKind.name == "LLM") {
+                        TextButton(onClick = { session.models.promoteToEmbed(entry.id); onModelsChanged() }) {
+                            Text("Use for search", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     TextButton(onClick = { session.models.delete(entry); onModelsChanged() }) {
                         Text("Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
             Hint("Files are copied into app-private storage; the originals stay where you picked them.")
+            Hint(
+                "Search uses a GGUF embedding model (bge-m3, e5, gte, snowflake-arctic…) — a chat model " +
+                    "cannot do it, which is why 'Use for search' moves the file out of the chat list." +
+                    (embedActive?.let { " Active: ${it.fileName}." } ?: " No embedding model chosen yet."),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    enabled = embedActive != null && session.semantic.available,
+                    onClick = {
+                        indexStatus = "indexing…"
+                        scope.launch {
+                            val added = runCatching {
+                                session.semantic.index(session.transcripts.list().map { "speech:${it.segmentId}" to it.text })
+                            }.getOrElse { -1 }
+                            indexStatus = if (added < 0) "indexing failed" else "$added sentence(s) indexed"
+                        }
+                    },
+                ) { Text("Index speech for search", style = MaterialTheme.typography.labelSmall) }
+            }
+            indexStatus?.let { Hint(it) }
         }
 
         SectionCard("Data (encrypted, on-device)") {

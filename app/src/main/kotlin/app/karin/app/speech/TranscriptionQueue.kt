@@ -33,6 +33,8 @@ class TranscriptionQueue(
     private val transcripts: TranscriptStore,
     private val models: ModelManager,
     private val modelsDir: File,
+    /** Optional: when an embedding model is chosen, each transcript is also vectorised. */
+    private val semantic: SemanticIndex? = null,
 ) {
     private val store = InMemoryJobStore()
     private var engine: WhisperAsrEngine? = null
@@ -103,6 +105,8 @@ class TranscriptionQueue(
                         ),
                     )
                     spool.markTranscribed(segment.id, detected?.takeIf { it != "?" })
+                    // Best effort: a missing embedding model must not lose the text we just produced.
+                    runCatching { semantic?.embedOne("speech:${segment.id}", text) }
                 },
             ),
             maxAttempts = 2,

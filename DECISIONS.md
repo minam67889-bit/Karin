@@ -433,3 +433,35 @@ every push, with the headers cached.
 *syntax and types only* — it proves the C++ and the header agree, not that the archive links or that
 the model loads; those remain APK-job evidence. Verified locally: all four configurations clean under
 `-Wall -Wextra`.
+
+## D-077 — Semantic search uses llama.cpp, not a second native runtime
+
+**Problem.** Term overlap cannot answer «چی در مورد قرارداد گفتم» when the sentence said «امضا نکردم».
+Persian makes this worse: the same idea arrives with different affixes and spelling.
+
+**Decision.** Embeddings come from the llama.cpp that the APK already ships, through
+`engine-llm/src/main/cpp/embed_bridge.cpp` + `NativeEmbedder` (GGUF embedding models: bge, e5, gte,
+snowflake-arctic). Vectors are L2-normalised in C++, stored encrypted next to the transcripts, and
+compared by linear scan (`SemanticIndex`). The owner marks an imported GGUF as the embedding model
+explicitly (`ModelManager.promoteToEmbed`), because a chat model quietly used for embeddings produces
+vectors that rank nonsense with no visible symptom.
+
+**Consequences.** One native stack to build, cache and debug instead of two (no ONNX Runtime, no
+second ABI matrix). Cosine is weighted *below* an exact term match (`SEMANTIC_WEIGHT = 0.7`): a shared
+word is evidence, a similar vector is a hint. Without an embedding model, search degrades to terms and
+says so — it never silently returns worse results while claiming to be semantic.
+
+## D-078 — Transcription also runs from WorkManager, not only while recording
+
+**Problem.** Recording is a foreground service, but the phone spends hours locked, the app is killed
+by EMUI, or a session ends at night. Speech then sits as audio with no text, and the capture service's
+own loop is not running to fix it.
+
+**Decision.** `TranscriptionWorker` (periodic, 6 h, `setRequiresBatteryNotLow`) unlocks the same
+encrypted store the UI does and runs the same `TranscriptionQueue`; a one-off run is enqueued when a
+capture session stops. The work is unique (`KEEP`), so re-enqueueing after every boot is a no-op.
+
+**Consequences.** Text appears without opening the app. A device that has never been unlocked cannot
+produce text (the key lives in the Keystore), and the worker returns `retry`, not a fake success. The
+worker is also the place where the semantic index is brought up to date, because that is the other
+thing that falls behind when nobody opens the app.

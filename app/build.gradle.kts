@@ -25,23 +25,86 @@ val signingProps = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-fun signingValue(env: String, prop: String): String? =
-    System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+/**
+ * `SIGNING_KEY` is the secret the owner stores in GitHub Actions. It is deliberately accepted in the
+ * shapes a person might actually paste, because a build that silently produces an unsigned APK is
+ * worse than a build that fails:
+ *   1. base64 of a PKCS#12 file — passwords then come from the other secrets, or the properties file;
+ *   2. base64 of a JSON blob `{"keystore":"<base64>","storePassword":"…","keyPassword":"…","alias":"karin"}`
+ *      — one secret is enough, which is what `signing/SIGNING_KEY.txt` contains;
+ *   3. base64 of a properties file (the contents of `keystore.properties`, with `storeFileBase64`).
+ */
+val signingKey = System.getenv("SIGNING_KEY")?.takeIf { it.isNotBlank() }
+val embedded = run {
+    var p12: ByteArray? = null
+    var storePassword: String? = null
+    var keyPassword: String? = null
+    var alias: String? = null
+
+    fun takeProperties(text: String) {
+        val parsed = Properties().apply { load(text.reader()) }
+        parsed.getProperty("storeFileBase64")?.takeIf { it.isNotBlank() }?.let {
+            p12 = Base64.getDecoder().decode(it.trim())
+        }
+        storePassword = parsed.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+        keyPassword = parsed.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+        alias = parsed.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+    }
+
+    if (signingKey != null) {
+        val bytes = runCatching { Base64.getDecoder().decode(signingKey.replace("\s".toRegex(), "")) }.getOrNull()
+        val text = bytes?.takeIf { it.isNotEmpty() }?.let { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }
+        when {
+            bytes == null -> logger.warn("SIGNING_KEY is not valid base64; the release build will be unsigned")
+            text != null && text.trimStart().startsWith("{") -> {
+                // Small hand-rolled field reader: three strings, no dependency on a JSON library in
+                // the build script (one more thing that could fail to resolve at configuration time).
+                fun field(name: String): String? {
+                    val marker = "\"$name\""
+                    val at = text.indexOf(marker)
+                    if (at < 0) return null
+                    val colon = text.indexOf(':', at + marker.length)
+                    if (colon < 0) return null
+                    val open = text.indexOf('"', colon)
+                    if (open < 0) return null
+                    val close = text.indexOf('"', open + 1)
+                    return if (close > open) text.substring(open + 1, close) else null
+                }
+                field("keystore")?.let { p12 = runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+                storePassword = field("storePassword")
+                keyPassword = field("keyPassword")
+                alias = field("alias")
+            }
+            text != null && text.contains("storePassword=") -> takeProperties(text)
+            else -> p12 = bytes
+        }
+    }
+    listOf(p12, storePassword, keyPassword, alias)
+}
+@Suppress("UNCHECKED_CAST")
+val embeddedP12: ByteArray? = embedded[0] as ByteArray?
+val embeddedStorePassword: String? = embedded[1] as String?
+val embeddedKeyPassword: String? = embedded[2] as String?
+val embeddedAlias: String? = embedded[3] as String?
+
+fun signingValue(env: String, prop: String, embeddedValue: String? = null): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: embeddedValue?.takeIf { it.isNotBlank() }
+        ?: signingProps.getProperty(prop)?.takeIf { it.isNotBlank() }
 
 val keystoreFile: File? = run {
-    val embedded = System.getenv("KARIN_KEYSTORE_BASE64")
-    if (!embedded.isNullOrBlank()) {
+    if (embeddedP12 != null) {
         val out = layout.buildDirectory.file("signing/release.p12").get().asFile
         out.parentFile.mkdirs()
-        out.writeBytes(Base64.getDecoder().decode(embedded))
+        out.writeBytes(embeddedP12!!)
         out
     } else {
         signingProps.getProperty("storeFile")?.let { rootProject.file(it) }?.takeIf { it.exists() }
     }
 }
-val keystorePassword = signingValue("KARIN_KEYSTORE_PASSWORD", "storePassword")
-val keyPasswordValue = signingValue("KARIN_KEY_PASSWORD", "keyPassword")
-val keyAliasValue = signingValue("KARIN_KEY_ALIAS", "keyAlias") ?: "karin"
+val keystorePassword = signingValue("KARIN_KEYSTORE_PASSWORD", "storePassword", embeddedStorePassword)
+val keyPasswordValue = signingValue("KARIN_KEY_PASSWORD", "keyPassword", embeddedKeyPassword)
+val keyAliasValue = signingValue("KARIN_KEY_ALIAS", "keyAlias", embeddedAlias) ?: "karin"
 val canSignRelease = keystoreFile != null && keystorePassword != null && keyPasswordValue != null
 
 android {
@@ -129,6 +192,7 @@ dependencies {
     implementation(project(":sync-telegram"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.lifecycle.runtime)

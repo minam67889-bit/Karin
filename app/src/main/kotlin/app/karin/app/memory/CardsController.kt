@@ -5,9 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.karin.app.AppSession
 import app.karin.common.Ulid
+import kotlinx.coroutines.launch
 
 /** Capture and recall with no model involved — the part of the app that works on day one. */
-class CardsController(private val session: AppSession) {
+class CardsController(
+    private val session: AppSession,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+) {
 
     var query by mutableStateOf("")
         private set
@@ -25,7 +29,13 @@ class CardsController(private val session: AppSession) {
 
     fun search(text: String) {
         query = text
-        hits = if (text.isBlank()) emptyList() else session.retriever.retrieve(text, limit = 20)
+        if (text.isBlank()) {
+            hits = emptyList()
+            return
+        }
+        scope.launch {
+            hits = runCatching { session.retriever.retrieve(text, limit = 20) }.getOrDefault(emptyList())
+        }
     }
 
     /** Speech transcripts, newest first — the other half of "memory". */

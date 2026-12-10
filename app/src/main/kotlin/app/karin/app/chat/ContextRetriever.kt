@@ -2,6 +2,7 @@ package app.karin.app.chat
 
 import app.karin.app.memory.CardStore
 import app.karin.app.speech.TranscriptRecord
+import app.karin.app.speech.SemanticIndex
 import app.karin.app.speech.TranscriptStore
 import app.karin.app.telegram.TelegramStore
 import app.karin.common.Bilingual
@@ -30,10 +31,10 @@ data class ContextHit(
  */
 interface ContextRetriever {
 
-    fun retrieve(query: String, limit: Int): List<ContextHit>
+    suspend fun retrieve(query: String, limit: Int): List<ContextHit>
 
     object Empty : ContextRetriever {
-        override fun retrieve(query: String, limit: Int): List<ContextHit> = emptyList()
+        override suspend fun retrieve(query: String, limit: Int): List<ContextHit> = emptyList()
     }
 }
 
@@ -46,12 +47,17 @@ class SessionRetriever(
     private val transcripts: TranscriptStore,
     private val cards: CardStore,
     private val telegram: TelegramStore,
+    /** Null when no embedding model is chosen: search degrades to terms, visibly. */
+    private val semantic: SemanticIndex? = null,
     private val recentWindowMs: Long = 30L * 24 * 60 * 60 * 1000,
 ) : ContextRetriever {
 
-    override fun retrieve(query: String, limit: Int): List<ContextHit> {
+    override suspend fun retrieve(query: String, limit: Int): List<ContextHit> {
         val terms = Bilingual.searchTokens(query, limit = 12).toSet()
         if (terms.isEmpty()) return recent(limit)
+        // Sentence vectors find «امضا نکردم» for «قرارداد», which term overlap never can. Weighted
+        // below an exact term match: semantic similarity is a hint, a shared word is evidence.
+        val semanticScores = semantic?.rank(query, limit = limit * 4) ?: emptyMap()
 
         val scored = mutableListOf<ContextHit>()
 
@@ -70,14 +76,18 @@ class SessionRetriever(
         }
 
         for (record in transcripts.list().take(500)) {
-            val score = overlap(terms, record.text)
+            val lexical = overlap(terms, record.text)
+            val cosine = semanticScores["speech:${record.segmentId}"] ?: 0.0
+            val score = maxOf(lexical, cosine * SEMANTIC_WEIGHT)
             if (score > 0) scored += record.toHit(score)
         }
 
         val now = System.currentTimeMillis()
         for (message in telegram.messages().asReversed().take(1_000)) {
             if (message.text.isBlank() || now - message.dateMs > recentWindowMs) continue
-            val score = overlap(terms, message.text)
+            val lexical = overlap(terms, message.text)
+            val cosine = semanticScores["tg:${message.chatId}:${message.id}"] ?: 0.0
+            val score = maxOf(lexical, cosine * SEMANTIC_WEIGHT)
             if (score > 0) {
                 scored += ContextHit(
                     id = "tg:${message.chatId}:${message.id}",
@@ -90,6 +100,11 @@ class SessionRetriever(
         }
 
         return scored.sortedByDescending { it.score }.take(limit)
+    }
+
+    private companion object {
+        /** A cosine of 1.0 must still lose to an exact term match (which scores 1.0 + 0.5 for cards). */
+        const val SEMANTIC_WEIGHT = 0.7
     }
 
     /** Empty query: the most recent speech, which is still better than no context at all. */

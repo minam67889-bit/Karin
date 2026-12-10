@@ -108,11 +108,12 @@ class ChatController(
         session.chats.save(updated); current = updated; refresh()
 
         busy = true; error = null; status = "loading model…"; streamingText = ""
-        // Report exactly what the engine will be given, using the same retriever and limits.
-        sources = runCatching {
-            session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }.distinct()
-        }.getOrDefault(emptyList())
         job = scope.launch {
+            // Reported inside the coroutine because retrieval is suspend once an embedding model is
+            // involved (D-077); the list is exactly what the engine is about to be given.
+            sources = runCatching {
+                session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }.distinct()
+            }.getOrDefault(emptyList())
             val load = session.chatEngine.ensureLoaded(entry)
             if (load.isFailure) {
                 busy = false; status = null

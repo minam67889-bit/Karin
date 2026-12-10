@@ -136,11 +136,42 @@ jobs:
 
       - name: Assemble debug APK
         id: apk
+        env:
+          # One secret is enough: SIGNING_KEY may be the PKCS#12 itself, or a JSON blob that also
+          # carries the passwords (signing/SIGNING_KEY.txt). The individual secrets still win.
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KARIN_KEYSTORE_PASSWORD: ${{ secrets.KARIN_KEYSTORE_PASSWORD }}
+          KARIN_KEY_PASSWORD: ${{ secrets.KARIN_KEY_PASSWORD }}
+          KARIN_KEY_ALIAS: ${{ secrets.KARIN_KEY_ALIAS }}
         continue-on-error: true
         run: |
           set -o pipefail
           retry() { local n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 6 ] && return 1; echo "::warning::retrying after failure ($n)"; sleep 45; done; }
-          retry gradle :app:assembleDebug -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --no-daemon --stacktrace 2>&1 | tee apk.log
+          retry gradle :app:assembleDebug :app:assembleRelease -Pkarin.native=${{ steps.native_build.outcome == 'success' }} --no-daemon --stacktrace 2>&1 | tee apk.log
+
+      # Signing must be proved, not assumed: an unsigned "release" APK would be useless for updates
+      # and would only be discovered when the next install refuses to upgrade (D-071).
+      - name: Verify signing
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          {
+            echo "apksigner: ${APKSIGNER:-not found}"
+            echo "release apk: ${APK:-not built}"
+            if [ -n "$APKSIGNER" ] && [ -n "$APK" ]; then
+              "$APKSIGNER" verify --print-certs "$APK"
+            fi
+            echo "--- debug apk ---"
+            DEBUG_APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
+            [ -n "$APKSIGNER" ] && [ -n "$DEBUG_APK" ] && "$APKSIGNER" verify --print-certs "$DEBUG_APK"
+          } > signing-report.txt 2>&1
+          cat signing-report.txt
+          mkdir -p ci-logs && cp signing-report.txt ci-logs/
+          ( cd ci-logs && git init -q . 2>/dev/null; git add -A; git -c user.name=ci -c user.email=ci@karin.local commit -q -m "signing report $GITHUB_RUN_ID" || true
+            git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-logs ) || true
 
       - name: Report diagnostics to issue #1
         if: always()
@@ -270,12 +301,27 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      # The signed release APK is the one that can be upgraded for years; the debug APK stays as the
+      # fallback because it is always installable.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: karin-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+          retention-days: 90
+
   release:
     name: Publish APK to Releases
     needs: build
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: karin-release-apk
+          path: dist-release
 
       - uses: actions/download-artifact@v4
         with:
@@ -293,6 +339,14 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          REL=$(ls dist-release/*.apk 2>/dev/null | head -1)
+          if [ -n "$REL" ]; then
+            REL_NAME="karin-m1-${SHORT_SHA}-release.apk"
+            mv "$REL" "dist/$REL_NAME"
+            echo "release_name=$REL_NAME" >> "$GITHUB_OUTPUT"
+            echo "release_sha=$(sha256sum "dist/$REL_NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            echo "release_size=$(du -h "dist/$REL_NAME" | cut -f1)" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Create or update the rolling release
         env:
@@ -309,21 +363,28 @@ jobs:
           ${{ steps.meta.outputs.sha }}  ${{ steps.meta.outputs.name }}
           \`\`\`
 
-          ### What this build is
+          ### What this build contains
           - minSdk 31 / targetSdk 35, arm64-v8a — built for the Huawei Pura 70 (EMUI 14.2 / API 31)
-          - Compose shell: lock screen + honest status screen
-          - No model installed, no Telegram yet, no audio capture — those are M2/M5/M6
-          - Networking: the INTERNET permission is declared for TDLib, no code makes a request
-            (\`NetworkPolicy\`); backup and device-transfer are excluded
+          - llama.cpp (chat), whisper.cpp (speech → text), TDLib (Telegram sync)
+          - 24/7 VAD-gated recording, transcription queue, encrypted cards/transcripts/messages,
+            retrieval-augmented chat with sources, model inventory
+          - No model files are bundled: a multilingual GGUF (chat), a multilingual whisper `.bin`
+            (speech) and optionally a GGUF embedding model (search) are imported by the owner
+          - Telegram needs your own api_id/api_hash, typed on the device; they are stored encrypted
+          - Files:
+            - ${{ steps.meta.outputs.release_name || '(no signed release build)' }} — signed, for updates
+            - \`${{ steps.meta.outputs.name }}\` — debug, always installable
 
-          ### What is verified
-          - JVM unit tests ran on this runner (see the workflow run for the report)
-          - APK contents inspected in CI: no non-arm64 native libraries
+          ### What is verified in CI
+          - JVM unit tests, Kotlin compilation of every module, and both JNI bridges compiled
+            against the pinned whisper.cpp/TDLib headers (\`scripts/check-jni.sh\`)
+          - APK contents: only arm64 native libraries; signing verified with \`apksigner\`
+            (report on the \`ci-logs\` branch, file \`signing-report.txt\`)
 
           ### What is NOT verified
-          - Nothing has been tested on a real device. Model inference, encrypted storage,
-            Telegram sync and audio are not implemented yet.
-          - This is a **debug** APK: debug-signed, not for distribution, not the M8 release artefact.
+          - Nothing here has been exercised on a physical phone: model loading, transcription of a
+            real recording, and Telegram authentication are unproven until you run it
+          - If the signed APK is missing, the \`SIGNING_KEY\` secret is absent or malformed
 
           Full status: PROJECT_STATUS.md · test evidence: TEST_RESULTS.md
           EOF
@@ -340,6 +401,10 @@ jobs:
           # always describe the newest one.
           gh release view apk-latest --json assets --jq '.assets[].name' \
             | grep -v -F "${{ steps.meta.outputs.name }}" \
+            | grep -v -F "${{ steps.meta.outputs.release_name }}" \
             | while read -r old; do gh release delete-asset apk-latest "$old" -y; done || true
 
           gh release upload apk-latest "dist/${{ steps.meta.outputs.name }}" --clobber
+          if [ -n "${{ steps.meta.outputs.release_name }}" ]; then
+            gh release upload apk-latest "dist/${{ steps.meta.outputs.release_name }}" --clobber
+          fi

@@ -382,3 +382,13 @@ tests and the app compiled).
 | JNI guard | `scripts/check-jni.sh` compiles both bridges against the pinned upstream headers in four configurations, as a job in `check.yml`. | CI job "JNI compiles against pinned headers": success; local run: 4/4 ok, no warnings (D-075). |
 | Sync | `TelegramEngine.sync()` drives `SyncPlanner` (recent slice → backfill, `FLOOD_WAIT_N` parsed into a wait), stores live `updateNewMessage`, and runs one initial sync on `authorizationStateReady`. | Compile job; runtime still needs a device (KI-24 notes). |
 | Retention | Untranscribed audio kept 7 days; an expired segment keeps its record with `audioExpired`, and `pendingTranscription` ignores it. | Structural invariants; Record tab text. |
+
+## M1.20 — Semantic search, scheduled transcription, and a signed release path
+
+| Slice | What was added | Evidence |
+|---|---|---|
+| Embedding native | `engine-llm/src/main/cpp/embed_bridge.cpp` (+ source added to the module's CMake): loads a GGUF embedding model, `llama_encode` with mean pooling, L2-normalised output. | `scripts/check-jni.sh` — 6/6 configurations compile against the pinned llama.cpp headers. |
+| Embedding Kotlin | `NativeEmbedder` behind the existing `Embedder` port; `SemanticIndex` + `EmbeddingStore` (encrypted vectors); `SessionRetriever` blends cosine below exact-term score. | Compile job; all retrieval paths are suspend and null-safe without a model. |
+| Model kinds | `ModelKind.EMBED`, `ModelManager.promoteToEmbed`, `activeEmbed()`; Status tab can mark a file as the search model and index existing speech. | Compile job; UI text states that a chat model cannot be used for search. |
+| Scheduling | `TranscriptionWorker` (periodic 6 h, battery-not-low, unique) + one-off run when capture stops; also refreshes the semantic index. | Compile job; dependency `androidx.work:work-runtime-ktx:2.9.1`. |
+| Signing | `SIGNING_KEY` accepted as PKCS#12 base64, JSON blob (keystore + passwords) or properties; `assembleRelease` added to the APK job; `apksigner verify` report published to `ci-logs`. | Workflow validated; report appears as `signing-report.txt`. |

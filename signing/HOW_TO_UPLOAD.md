@@ -1,36 +1,46 @@
-# Release signing key — local only
+# Putting the release key into GitHub Actions
 
-`karin-release.p12` and `keystore.properties` in this folder are **not** in git (`.gitignore`).
-They were generated here and never leave your machine except through the commands below.
+The key lives in this folder as `karin-release.p12` (PKCS#12, RSA 4096, `CN=Karin Personal`,
+valid until 2056). **Nothing in this folder is in git** — the repository is public. Keep two copies
+of `karin-release.p12` off the machine (USB stick, password manager attachment, printed QR). Without
+it you cannot ship an update to an installed app, ever.
 
-Why not in the repository: the repository is public. A signing key in a public repo means anyone can
-sign an APK that Android will happily install over yours.
+## The one-secret way (what is set up now)
 
-## Move it into GitHub Secrets (recommended)
-
-Run this once, from the repository root, on a machine that has this folder:
+`SIGNING_KEY.txt` contains a single base64 blob holding the keystore **and** its passwords, because
+GitHub Actions secrets are written once and a missing password secret would produce an APK that
+silently fails to sign.
 
 ```bash
-# 1) keystore, base64 encoded
-gh secret set ANDROID_KEYSTORE_BASE64 --body "$(base64 -w0 signing/karin-release.p12)"
-
-# 2) the three values from signing/keystore.properties
-gh secret set ANDROID_KEY_PASSWORD    --body "$(grep '^keyPassword='   signing/keystore.properties | cut -d= -f2-)"
-gh secret set ANDROID_KEYSTORE_PASSWORD --body "$(grep '^storePassword=' signing/keystore.properties | cut -d= -f2-)"
-gh secret set ANDROID_KEY_ALIAS --body "karin"
+gh secret set SIGNING_KEY < signing/SIGNING_KEY.txt
 ```
 
-After that, delete the local copies if you like — but **keep a backup**: losing this key means you can
-never update the app again on a phone that already has it installed.
+That is all CI needs. `app/build.gradle.kts` accepts `SIGNING_KEY` in three shapes: this blob, the raw
+base64 of the `.p12` alone, or a base64 properties blob.
 
-## How the build uses it
+## The four-secret way (equivalent, if you prefer separation)
 
-`app/build.gradle.kts` reads, in order:
+```bash
+base64 -w0 signing/karin-release.p12 | gh secret set KARIN_KEYSTORE_BASE64
+gh secret set KARIN_KEYSTORE_PASSWORD      # value: storePassword in signing/keystore.properties
+gh secret set KARIN_KEY_PASSWORD           # value: keyPassword in signing/keystore.properties
+gh secret set KARIN_KEY_ALIAS              # value: karin
+```
 
-1. environment variables (`KARIN_KEYSTORE_BASE64` / `KARIN_KEYSTORE_PASSWORD` / `KARIN_KEY_PASSWORD` /
-   `KARIN_KEY_ALIAS`) — what CI provides from secrets;
-2. `signing/keystore.properties` — what a local build uses;
-3. otherwise the release build is unsigned and the build fails with a clear message.
+Individual secrets win over the blob when both exist, which makes rotating one of them painless.
 
-**Certificate validity: 30 years.** This key is intended to sign the same app for a long time; the
-signature is what Android uses to accept updates, so it must never be regenerated casually.
+## How you know it worked
+
+The build writes `signing-report.txt` (output of `apksigner verify --print-certs`) to the `ci-logs`
+branch and to the run's step summary. A signed build shows the certificate digest and
+`Verified using v2 scheme: true`, `v3 scheme: true`. The `apk-latest` release then carries
+`karin-m1-<sha>-release.apk` next to the debug APK.
+
+If that file is missing, the release APK was built unsigned — install it once and every future update
+will be refused with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, so do not skip this check.
+
+## Local builds
+
+Without the secrets, put the same values in `signing/keystore.properties` (already generated here) and
+run `gradle :app:assembleRelease`. Without either, the release variant is left unsigned and a debug
+APK still builds — that is deliberate, so a missing key never blocks development.

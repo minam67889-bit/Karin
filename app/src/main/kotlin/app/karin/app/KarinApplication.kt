@@ -14,5 +14,7 @@ class KarinApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        // A schedule survives reboots and app kills; enqueueing it again is a no-op (KEEP).
+        runCatching { app.karin.app.capture.TranscriptionWorker.schedule(this) }
     }
 }

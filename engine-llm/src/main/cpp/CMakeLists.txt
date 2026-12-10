@@ -25,7 +25,7 @@ else()
     set(KARIN_LLAMA_REAL OFF)
 endif()
 
-add_library(karin_llm SHARED jni_bridge.cpp)
+add_library(karin_llm SHARED jni_bridge.cpp embed_bridge.cpp)
 target_compile_definitions(karin_llm PRIVATE KARIN_LLAMA_REAL=$<BOOL:${KARIN_LLAMA_REAL}>)
 target_compile_options(karin_llm PRIVATE -O2 -fexceptions -frtti)
 target_link_libraries(karin_llm PRIVATE android log)
