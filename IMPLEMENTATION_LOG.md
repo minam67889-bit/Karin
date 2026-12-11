@@ -542,7 +542,11 @@ was built from this commit yet.
 
 ### M1.34 — cloud chat model, and the repetition bug that was a flag (2026-12-09)
 
-**Whisper.** `whisper_jni.cpp` sets `condition_on_previous_text = false` (D-093). New
+**Whisper.** `whisper_jni.cpp` sets `n_max_text_ctx = 0` (D-093). The first attempt used
+`condition_on_previous_text`, which does not exist in the pinned v1.9.6 and was rejected by the CI JNI
+compile — the field was removed there in favour of an internal rolling context that our own
+`n_max_text_ctx = 16384` had switched on. Verified afterwards by compiling both JNI define paths against the
+pinned `whisper.h`/`ggml*.h` locally. New
 `app/speech/TranscriptCleaner.kt` removes adjacent duplicate segments/sentences and a repeated tail phrase,
 normalises Arabic letters/digits to Persian, counts removals, and is wired into `TranscriptionQueue`
 (`repeatsRemoved` in the `SPEECH window transcribed` log line). Nine JVM tests in

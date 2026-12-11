@@ -105,11 +105,18 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
     params.print_timestamps = false;
     params.print_special = false;
     params.no_context = true;              // every call is one window; nothing carries over
-    // The owner said "how are you" once and got it six times (D-093). This is the flag responsible:
-    // with conditioning on, each segment is decoded with the previous segment's text as a prompt, so on
-    // repetitive or noisy audio the model feeds itself its own output. `no_context` only stops the
-    // initial prompt from carrying between *calls*; this stops it carrying between *segments*.
-    params.condition_on_previous_text = false;
+    // The owner said "how are you" once and got it six times (D-093).
+    //
+    // In this pinned version (v1.9.6) there is no `condition_on_previous_text`; the rolling self-context is
+    // in whisper.cpp itself: while `n_max_text_ctx > 0`, each decode appends the tokens it just produced to
+    // `prompt_past1` (src/whisper.cpp, the `prompt_past1.insert(...)` after every segment) and feeds them
+    // back in as the prompt for the next one. Setting n_max_text_ctx to 16384 "to leave room for the initial
+    // prompt" therefore turned *on* the exact loop the owner heard: the model conditioned on its own output.
+    //
+    // Zero disables it. The cost is that `initial_prompt` no longer biases the decode — which is what D-091
+    // concluded anyway (the bilingual prompt caused repetition), so the prompt is empty by default and this
+    // is a trade that loses nothing.
+    params.n_max_text_ctx = 0;
     params.single_segment = false;
     // Accuracy knobs that matter on real recordings (D-082). The defaults are tuned for clean
     // 30-second audiobook input; a phone's kitchen is neither clean nor 30 seconds.
@@ -126,7 +133,6 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
         ctx += ctx & 1;                    // even
         params.audio_ctx = ctx < 128 ? 128 : (ctx > 1500 ? 1500 : ctx);
     }
-    params.n_max_text_ctx = 16384;        // room for the initial prompt to bias the decode
     params.temperature_inc = 0.2f;         // fallback decoding when the first pass is low-confidence
     params.no_speech_thold = 0.6f;         // rather "no speech" than a hallucinated sentence
     params.max_initial_ts = 1.0f;          // do not invent a long leading silence

@@ -824,10 +824,15 @@ itself with `selftest.sh`; until that output exists, keep KI-46 open.
    judged too weak and abandoned.
 
 **Decision.**
-* **`condition_on_previous_text = false` in the JNI.** `no_context` only stops the *initial prompt* from
-  carrying between calls; this flag lets each segment be decoded with the previous segment's text as a
-  prompt, which is precisely how one sentence becomes six. It is the root cause, and the app had never set
-  it.
+* **`n_max_text_ctx = 0` in the JNI — and the reason is worth recording.** In the pinned whisper.cpp
+  (v1.9.6) there is no `condition_on_previous_text` (the first attempt at this fix used it and the CI
+  compiler rejected it, correctly). The rolling self-context lives inside `whisper_full`: while
+  `n_max_text_ctx > 0`, every decoded segment is appended to `prompt_past1` and fed back as the prompt for
+  the next one (`src/whisper.cpp`, the `prompt_past1.insert(...)` after each segment). The app had set
+  `n_max_text_ctx = 16384` *to leave room for the initial prompt* — which switched on exactly the loop the
+  owner heard. Zero disables it; the only cost is that `initial_prompt` no longer biases the decode, and
+  D-091 already concluded the prompt caused repetition, so nothing of value is lost. Verified by compiling
+  the JNI against the pinned headers locally.
 * **`TranscriptCleaner`** (new, pure Kotlin, 9 unit tests): drops adjacent identical *segments* and
   *sentences*, collapses a phrase repeated at the tail, normalises Arabic code points to Persian, and
   **counts every removal** so the log line `repeatsRemoved=N` and the Record tab can say what changed.
