@@ -45,6 +45,35 @@ class SemanticIndex(
         opened
     }
 
+    /**
+     * Re-embeds one record, replacing any vector it already had (D-094).
+     *
+     * Needed because the text can change after it was indexed — the owner corrects a transcript, or adopts a
+     * different decode. Leaving the old vector in place would make search answer with the words he just
+     * fixed.
+     */
+    suspend fun reembed(id: String, text: String): Boolean {
+        // No outer lock: `embedder()` takes it, and kotlinx's Mutex is not reentrant — wrapping the call in a
+        // second withLock would deadlock the caller forever (found by reading, not by shipping).
+        val engine = embedder() ?: return false
+        if (text.isBlank()) {
+            store.delete(id)
+            return true
+        }
+        val vector = engine.embed(listOf(text)).firstOrNull() ?: return false
+        store.delete(id)
+        store.put(
+            StoredVector(
+                id = id,
+                text = text.take(2_000),
+                model = engine.modelId,
+                vector = vector,
+                atMs = System.currentTimeMillis(),
+            ),
+        )
+        return true
+    }
+
     /** Embeds anything in [items] that has no vector for the active model yet. Returns how many were added. */
     suspend fun index(items: List<Pair<String, String>>): Int {
         val model = models.activeEmbed() ?: return 0

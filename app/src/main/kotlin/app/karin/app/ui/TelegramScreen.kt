@@ -213,6 +213,13 @@ private fun ChatList(controller: TelegramController) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = isSelected, onCheckedChange = { controller.toggleSelected(chat.id) })
+                        // Warm = always in context (D-094); separate from "selected" so the owner can keep a
+                        // conversation searchable without carrying it into every question.
+                        Checkbox(
+                            checked = chat.id in controller.warm,
+                            onCheckedChange = { controller.toggleWarm(chat.id) },
+                        )
+                        Text("warm", style = MaterialTheme.typography.labelSmall)
                         Column(Modifier.weight(1f)) {
                             Text(chat.title.ifBlank { "chat ${chat.id}" }, style = MaterialTheme.typography.bodyMedium)
                             Text(

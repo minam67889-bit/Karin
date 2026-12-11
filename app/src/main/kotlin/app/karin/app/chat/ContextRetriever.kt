@@ -83,6 +83,41 @@ class SessionRetriever(
         }
 
         val now = System.currentTimeMillis()
+        // Two ways a chat can enter the prompt without a word in common with the question (D-094), because
+        // the owner asked for the assistant to fetch a conversation when it is relevant rather than to drown
+        // in everything that was ever stored:
+        //
+        //  * **warm chats** — the people he named. Their newest lines are always present, a few each, so
+        //    "what did she say about the flat" works without quoting her words;
+        //  * **mentioned chats** — a chat whose title appears in the question is read on the spot. This is
+        //    the deterministic half of "the model fetches the chat it wants"; the fully model-driven version
+        //    needs tool calling and is recorded as KI-53 instead of being faked here.
+        val mentionedChats = mentionedChats(query)
+        val pinnedChats = telegram.warmChats() + mentionedChats
+        if (pinnedChats.isNotEmpty()) {
+            val newestByChat = telegram.messages()
+                .filter { it.chatId in pinnedChats && it.text.isNotBlank() }
+                .sortedByDescending { it.dateMs }
+                .groupBy { it.chatId }
+            for ((chatId, messages) in newestByChat) {
+                val isMentioned = chatId in mentionedChats
+                val take = if (isMentioned) 8 else 3
+                val title = telegram.chat(chatId)?.title
+                messages.take(take).forEach { message ->
+                    scored += ContextHit(
+                        id = "tg:${message.chatId}:${message.id}",
+                        sourceLabel = "telegram:" + (title ?: message.chatId.toString()) +
+                            if (isMentioned) " (asked about)" else " (kept warm)",
+                        text = message.text,
+                        trust = TrustLabel.OBSERVED,
+                        // Below an exact term match (1.0) and above a weak cosine: presence is evidence,
+                        // but a message that also matches the words should still win.
+                        score = if (isMentioned) 0.8 else 0.55,
+                    )
+                }
+            }
+        }
+
         // Only chats the owner marked "in memory" (D-080). A group full of forwards can be stored and
         // still be none of the assistant's business; nothing unmarked ever reaches a prompt.
         val chosen = telegram.selectedChats()
@@ -110,6 +145,33 @@ class SessionRetriever(
     private companion object {
         /** A cosine of 1.0 must still lose to an exact term match (which scores 1.0 + 0.5 for cards). */
         const val SEMANTIC_WEIGHT = 0.7
+
+        /** Title words too common to mean "this chat" on their own. */
+        val STOP_WORDS = setOf("the", "and", "chat", "group", "کاربر", "گروه", "چت")
+    }
+
+    /**
+     * Which stored chats the question names.
+     *
+     * Deliberately mechanical: a title word of three characters or more that appears in the question. A
+     * model-facing "fetch chat X" tool would be better and is coming (KI-53); in the meantime, guessing from
+     * the title is predictable, explainable, and cannot fetch a chat the owner never selected.
+     */
+    private fun mentionedChats(query: String): Set<Long> {
+        if (query.isBlank()) return emptySet()
+        val queryTokens = Bilingual.searchTokens(query, limit = 32).toSet()
+        val selected = telegram.selectedChats()
+        return telegram.chats()
+            .asSequence()
+            .filter { it.id in selected }
+            .filter { chat ->
+                val titleTokens = Bilingual.searchTokens(chat.title, limit = 8)
+                    .filter { it.length >= 3 && it !in STOP_WORDS }
+                titleTokens.isNotEmpty() && titleTokens.any { it in queryTokens }
+            }
+            .map { it.id }
+            .take(3)
+            .toSet()
     }
 
     /** Empty query: the most recent speech, which is still better than no context at all. */

@@ -61,6 +61,31 @@ class CardsController(
 
     fun refreshTranscripts() { transcripts = session.transcripts.list() }
 
+    /**
+     * The owner's correction of a transcript (D-094). The vector for the old words is replaced, not kept:
+     * a search that still finds the mistake would make the correction pointless.
+     */
+    fun editTranscript(segmentId: String, text: String) {
+        val updated = session.transcripts.updateText(segmentId, text) ?: return
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "STORE", "transcript edited by the owner",
+            "id" to segmentId, "chars" to updated.text.length,
+        )
+        refreshTranscripts()
+        scope.launch { runCatching { session.semantic.reembed("speech:$segmentId", updated.text) } }
+    }
+
+    /** Adopts a different decode of the same audio; also the owner's decision, so it is marked edited. */
+    fun chooseTranscriptVariant(segmentId: String, pass: String) {
+        val updated = session.transcripts.chooseAlternative(segmentId, pass) ?: return
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "STORE", "transcript variant chosen",
+            "id" to segmentId, "pass" to pass, "chars" to updated.text.length,
+        )
+        refreshTranscripts()
+        scope.launch { runCatching { session.semantic.reembed("speech:$segmentId", updated.text) } }
+    }
+
     fun deleteTranscript(segmentId: String) {
         session.transcripts.delete(segmentId)
         refreshTranscripts()

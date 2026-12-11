@@ -563,3 +563,30 @@ from cloud to phone; the local engine, its model picker and its safety guard fro
 **Not verified.** The cloud path has never been executed against the worker from a device — the request
 shape follows the attached worker source, and the failure messages are written to be diagnosable from the
 log if it disagrees.
+
+### M1.35 — three-pass transcription, editable transcripts, warm chats (2026-12-09)
+
+**JNI.** `whisper_jni.cpp` emits `logprob` and `nspeech` per segment (from `whisper_full_get_token_p` and
+`whisper_full_get_segment_no_speech_prob`); compiled locally against the pinned v1.9.6 headers for both
+`KARIN_WHISPER_REAL` values.
+
+**Ports.** `TranscriptSegment` gained `logprob`/`noSpeechProb` with defaults (a remote engine that does not
+send them still compiles and reads as "unknown", not as "bad").
+
+**Speech.** `app/speech/SpeechScoring.kt` (pure): candidate scoring, trigram similarity, verdict with an
+escape hatch to manual choice, `needsMorePasses`, `normalisePcm`. `TranscriptionQueue` runs the first pass,
+escalates when unconvinced or when `thorough` is on, stores the winner plus the other decodes and the reason.
+`TranscriptionSettings.thorough`, `CaptureController.setThorough`, a switch in the Record tab.
+
+**Record.** `TranscriptRecord.alternatives` / `uncertainty`, `TranscriptStore.updateText` /
+`chooseAlternative`, `CardsController.editTranscript` / `chooseTranscriptVariant`, `SemanticIndex.reembed`
+(without an outer lock — reentrance would have deadlocked), and a `TranscriptRow` in Memory with an inline
+editor, an "edited" badge and a list of the other decodes.
+
+**Telegram.** `TelegramStore.warmChats`/`setWarm`, a second checkbox in the chat list, and
+`SessionRetriever`: warm chats contribute their newest three messages always, a chat named in the question
+contributes eight, both labelled in the context list.
+
+**Tests.** 12 new JVM tests in `SpeechScoringTest` (confident hallucination loses, repetition counts, single
+decode is never "uncertain", quiet audio lifted, silence untouched), on top of the 9 `TranscriptCleaner`
+tests from D-093.

@@ -854,3 +854,42 @@ itself with `selftest.sh`; until that output exists, keep KI-46 open.
 **Consequence.** The main model can now be a 70B on a network the owner already pays for, with the phone
 handling only the interface and the encrypted store. Two honest gaps: the cloud path has not run on the
 device (no APK before this commit), and the Telegram semantic index does not exist yet (KI-51).
+
+## D-094 — three decodes, an editable record, warm chats, and what "the AI decides" needs (2026-12-09)
+
+**Context.** The app finally works: cloud chat answers, Persian transcription is usable. The owner's next
+four requests, in his words: (1) the same audio should be transcribed three times under different conditions
+and the best kept — automatically, or by hand when they differ a lot; (2) transcripts must be editable;
+(3) Telegram should not be dumped into context wholesale — the assistant should be able to fetch a specific
+chat when it wants, and a few people should stay "warm"; (4) it should tell voices apart.
+
+**Decisions.**
+
+* **Confidence becomes real, in the JNI.** `whisper_jni.cpp` now emits `logprob` (average token
+  log-probability) and `nspeech` (no-speech probability) per segment. Without them, "which decode is best"
+  would have been decided by string length, which is guesswork dressed as automation.
+* **`SpeechScoring`** (pure Kotlin, 12 unit tests): three passes — as recorded, language locked, level
+  normalised — scored `logprob − 1.5·noSpeech − 0.08·repeats`, with a trigram-similarity check that decides
+  whether the passes *disagree*. Escalation is automatic only when the first decode is unconvincing (score
+  below −0.75, no-speech above 0.4, or no confidence at all); `thorough` mode in the Record tab forces all
+  three. Each extra pass is real battery, and D-089 established that heat without output is unacceptable.
+* **The disagreements are kept, not discarded.** A transcript stores its alternatives plus a
+  plain-language reason ("the passes disagree (58% overlap)"), and Memory offers them as a choice. A single
+  decode is never marked uncertain.
+* **Transcripts are editable, and edits are marked.** `edited = true` is the difference between what the
+  model produced and what the owner vouched for; the semantic vector is rebuilt for the new text, because a
+  search that still returns the corrected mistake is worse than no search.
+* **Telegram: warm chats + mentioned chats, before tool calling.** Two deterministic paths into the prompt
+  beyond term overlap: the people the owner marked "warm" (their newest three lines are always present) and
+  a chat named in the question (its newest eight lines are fetched on the spot, and the context label says
+  `(asked about)`). Warming implies selecting, so "always in context" and "never in a prompt" cannot both be
+  true of one chat. The fully model-driven version — the assistant deciding to call `telegram.readChat` —
+  needs a tool-calling loop against the cloud API and is recorded as KI-53 rather than half-built.
+* **Diarization: not faked.** The `Diarizer` port stays unimplemented. Telling voices apart needs a speaker
+  embedding model on the device (ECAPA-TDNN/TitaNet class, ~20 MB, plus a clustering pass) and an enrolment
+  step for "this is me"; a threshold on pitch would produce confident nonsense about who said what, which is
+  exactly the failure mode this project keeps removing. Recorded as the next speech milestone (KI-54).
+
+**Consequence.** Better Persian/English text at a cost the owner controls; a record he can correct and can
+see was corrected; and a Telegram path that is narrow on purpose. Still unverified on the device: all of
+D-094, since no build containing it had run when it was written.

@@ -8,6 +8,8 @@
 // caller (Bilingual.languageHint) and empty means "detect per recording".
 #include <jni.h>
 #include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -158,7 +160,27 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
         json += std::to_string(whisper_full_get_segment_t1(ctx, i));
         json += ",\"text\":\"";
         append_escaped(json, whisper_full_get_segment_text(ctx, i));
-        json += "\"}";
+        // Confidence, so "which of three decodes is better" can be answered by the model rather than by the
+        // length of the string (D-094). `plog` is whisper's own average log-probability for the segment —
+        // it collapses towards 0 when the model is guessing and towards -1 or worse when it is lost — and
+        // `nspeech` is the no-speech probability, which is how a hallucination over silence announces
+        // itself. Both are computed here because the values only exist inside whisper.
+        float avg_logprob = 0.0f;
+        const int n_tokens = whisper_full_n_tokens(ctx, i);
+        int counted = 0;
+        for (int t = 0; t < n_tokens; ++t) {
+            const float p = whisper_full_get_token_p(ctx, i, t);
+            if (p > 0.0f) {
+                avg_logprob += std::log(p);
+                counted++;
+            }
+        }
+        avg_logprob = counted > 0 ? avg_logprob / counted : -10.0f;
+        char numbers[96];
+        std::snprintf(numbers, sizeof(numbers), ",\"logprob\":%.4f,\"nspeech\":%.4f",
+                      avg_logprob, whisper_full_get_segment_no_speech_prob(ctx, i));
+        json += numbers;
+        json += "}";
     }
     json += "]}";
 

@@ -46,6 +46,12 @@ data class TranscriptionSettings(
     /** Gaps larger than this are treated as separate utterances, not as one window. */
     val maxGapMs: Int = 1_500,
     /**
+     * Decode each window up to three times and keep the best (D-094). Off by default: it costs up to three
+     * times the battery and time, and the queue already escalates by itself when a single decode looks
+     * unconvincing. On means "always thorough", which is what the owner asked for as a manual choice.
+     */
+    val thorough: Boolean = false,
+    /**
      * Where recognition runs (D-092). Empty/off means "whisper on this phone", exactly as before, so an
      * install that never opened the settings behaves identically.
      */

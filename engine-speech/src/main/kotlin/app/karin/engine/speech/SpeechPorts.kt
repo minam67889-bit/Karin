@@ -16,6 +16,18 @@ data class TranscriptSegment(
     val language: String?,
     val confidence: Double?,
     val speakerAnon: Int? = null,
+    /**
+     * Whisper's own average log-probability for this segment (D-094): near 0 means the model was sure,
+     * -1.0 or worse means it was guessing. Null when the engine cannot report it (a remote engine that does
+     * not send it), so "unknown" never looks like "bad".
+     */
+    val logprob: Double? = null,
+    /**
+     * Whisper's no-speech probability for the same segment. High values are how a hallucination over
+     * silence announces itself; the pass chooser weights this heavily because a confident invention is
+     * worse than an honest gap.
+     */
+    val noSpeechProb: Double? = null,
 )
 
 data class Transcript(val segments: List<TranscriptSegment>, val language: String?, val modelId: String)

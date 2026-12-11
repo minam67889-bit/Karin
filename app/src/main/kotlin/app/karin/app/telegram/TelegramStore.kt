@@ -44,6 +44,7 @@ class TelegramStore(private val store: EncryptedJson) {
     private val chats = "telegram_chats.json"
     private val creds = "telegram_credentials.json"
     private val selection = "telegram_selection.json"
+    private val warmName = "telegram_warm.json"
     private val messageSerializer = ListSerializer(StoredTelegramMessage.serializer())
     private val chatSerializer = ListSerializer(StoredChat.serializer())
 
@@ -75,6 +76,29 @@ class TelegramStore(private val store: EncryptedJson) {
         if (selected) current.add(chatId) else current.remove(chatId)
         store.write(selection, ListSerializer(Long.serializer()), current.toList())
     }
+
+    /**
+     * Chats kept "warm" (D-094): the owner names a few people and their most recent lines are always part of
+     * the assistant's context, without waiting for the question to share a word with them.
+     *
+     * A warm chat is necessarily a selected one — otherwise "always in context" and "never reaches a prompt"
+     * would describe the same chat at the same time. Warming selects it.
+     */
+    fun warmChats(): Set<Long> =
+        store.read(warmName, ListSerializer(Long.serializer()), emptyList()).toSet()
+
+    fun setWarm(chatId: Long, warm: Boolean) {
+        val current = warmChats().toMutableSet()
+        if (warm) {
+            current.add(chatId)
+            setSelected(chatId, true)
+        } else {
+            current.remove(chatId)
+        }
+        store.write(warmName, ListSerializer(Long.serializer()), current.toList())
+    }
+
+    fun isWarm(chatId: Long): Boolean = chatId in warmChats()
 
     /** The chat list discovered through TDLib, independent of whether messages were fetched. */
     fun saveChats(list: List<StoredChat>) {

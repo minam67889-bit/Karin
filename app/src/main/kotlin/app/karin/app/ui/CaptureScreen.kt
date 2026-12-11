@@ -223,6 +223,23 @@ fun CaptureScreen(controller: CaptureController) {
                         "Careful uses fewer threads for longer, which is only worth it on a charger.",
                 )
 
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Switch(checked = controller.thorough, onCheckedChange = { controller.setThorough(it) })
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(if (controller.thorough) "Thorough: up to 3 decodes" else "Single decode (faster)")
+                        Hint(
+                            if (controller.thorough)
+                                "Each window is decoded three ways — as recorded, with the language locked, and " +
+                                    "with the level normalised — and the most confident one is kept. Costs up to " +
+                                    "three times the time; the extra decodes appear in Memory if they disagree."
+                            else
+                                "The second and third decodes run by themselves only when the first looks unsure " +
+                                    "(low confidence or high no-speech probability), so quiet or mumbled windows " +
+                                    "still get a second chance without heating the phone.",
+                        )
+                    }
+                }
+
                 Text("Whisper language", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("auto", "fa", "en").forEach { option ->

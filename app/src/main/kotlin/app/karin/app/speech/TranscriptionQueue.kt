@@ -257,39 +257,84 @@ class TranscriptionQueue(
             handlers = mapOf(
                 Stage.TRANSCRIBE to StageHandler { job ->
                     val window = byKey[job.targetId] ?: error("window vanished")
-                    val result = asr.transcribe(
-                        window.pcm,
-                        window.sampleRate,
-                        language = config.languageHint,
-                    )
-                    val transcript = result.getOrElse { cause ->
-                        failedKeys += window.key
-                        errors += (cause.message ?: cause::class.simpleName ?: "whisper failed")
-                        DiagnosticLog.error(
-                            "SPEECH", "window failed",
-                            cause,
-                            "ms" to window.durationMs, "segments" to window.ids.size,
+                    // One decode is a guess; three decodes with different assumptions are a measurement
+                    // (D-094). The first pass always runs; the others only when it was not convincing, or
+                    // when the owner turned thorough mode on, because each extra pass is real battery.
+                    suspend fun decodePass(
+                        pass: SpeechScoring.Pass,
+                        pcm: ShortArray,
+                        language: String?,
+                    ): Pair<SpeechScoring.Candidate, app.karin.engine.speech.Transcript> {
+                        val result = asr.transcribe(pcm, window.sampleRate, language = language)
+                        val transcript = result.getOrElse { cause ->
+                            failedKeys += window.key
+                            errors += (cause.message ?: cause::class.simpleName ?: "whisper failed")
+                            DiagnosticLog.error(
+                                "SPEECH", "window failed",
+                                cause,
+                                "ms" to window.durationMs, "segments" to window.ids.size, "pass" to pass.id,
+                            )
+                            throw IllegalStateException(cause.message ?: "whisper failed")
+                        }
+                        // Whisper repeats itself on short, noisy or musical audio — the owner heard «how
+                        // are you» six times from one sentence (D-093). The JNI stops the self-conditioning
+                        // and this removes what still slips through, counting every removal.
+                        val (cleanedWindow, droppedSegments) = TranscriptCleaner.cleanWindow(transcript.segments.map { it.text })
+                        val logprobs = transcript.segments.mapNotNull { it.logprob }
+                        val noSpeech = transcript.segments.mapNotNull { it.noSpeechProb }.maxOrNull()
+                        val candidate = SpeechScoring.Candidate(
+                            pass = pass.id,
+                            text = cleanedWindow.text,
+                            language = transcript.language,
+                            logprob = if (logprobs.isEmpty()) null else logprobs.average(),
+                            noSpeechProb = noSpeech,
+                            repeatsRemoved = cleanedWindow.removed + droppedSegments,
                         )
-                        throw IllegalStateException(cause.message ?: "whisper failed")
+                        return candidate to transcript
                     }
-                    // Whisper repeats itself on short, noisy or musical audio — the owner heard «how are
-                    // you» six times from one sentence (D-093). The JNI turns conditioning off, and this
-                    // removes what still slips through, counting every removal so the screen can say it.
-                    val (cleanedWindow, droppedSegments) = TranscriptCleaner.cleanWindow(transcript.segments.map { it.text })
-                    val text = cleanedWindow.text
-                    val repeatsRemoved = cleanedWindow.removed + droppedSegments
+
+                    val (firstCandidate, transcript) = decodePass(
+                        SpeechScoring.Pass.AS_RECORDED,
+                        window.pcm,
+                        config.languageHint,
+                    )
+                    val candidates = mutableListOf(firstCandidate)
+                    if (SpeechScoring.needsMorePasses(firstCandidate, config.thorough)) {
+                        // Locking the language is the direct answer to "auto sometimes detects the wrong
+                        // language"; normalising the level answers the quiet-room case. A pass that throws
+                        // is skipped — the first one already produced text, and losing it to a retry would
+                        // be worse than the disagreement.
+                        for (pass in SpeechScoring.Pass.ESCALATION) {
+                            val pcm = if (pass.normaliseLevel) SpeechScoring.normalisePcm(window.pcm) else window.pcm
+                            val language = if (pass.lockLanguage) {
+                                transcript.language ?: config.languageHint
+                            } else {
+                                config.languageHint
+                            }
+                            runCatching { decodePass(pass, pcm, language) }
+                                .getOrNull()
+                                ?.let { candidates += it.first }
+                        }
+                    }
+                    val verdict = SpeechScoring.choose(candidates)
+                    val text = verdict.best.text
+                    val repeatsRemoved = verdict.best.repeatsRemoved
                     if (text.isEmpty()) {
                         failedKeys += window.key
                         errors += "whisper heard ${window.durationMs} ms of audio but produced no words"
                         error("no speech recognised")
                     }
-                    val detected = transcript.language?.takeIf { it != "?" && it.isNotBlank() }
+                    val detected = (verdict.best.language ?: transcript.language)
+                        ?.takeIf { it != "?" && it.isNotBlank() }
                     // Never the text itself: the log is a diagnostic, not a transcript.
                     DiagnosticLog.event(
                         "SPEECH", "window transcribed",
                         "ms" to window.durationMs, "chars" to text.length,
                         "segments" to window.ids.size, "lang" to (detected ?: "?"),
                         "repeatsRemoved" to repeatsRemoved,
+                        "passes" to candidates.size,
+                        "score" to "%.2f".format(SpeechScoring.score(verdict.best)),
+                        "uncertain" to verdict.uncertain,
                     )
                     transcripts.save(
                         TranscriptRecord(
@@ -302,6 +347,23 @@ class TranscriptionQueue(
                             endMs = window.endMs,
                             createdAt = System.currentTimeMillis(),
                             recordedAtEpochMs = window.recordedAtEpochMs,
+                            // Only kept when there is a real choice to make, and only when the passes did
+                            // not all say the same thing — otherwise every transcript would carry noise.
+                            alternatives = if (candidates.size > 1 && candidates.any { it.text != text }) {
+                                verdict.ranked
+                                    .filter { it.text != text && it.text.isNotBlank() }
+                                    .map {
+                                        TranscriptAlternative(
+                                            pass = it.pass,
+                                            text = it.text,
+                                            score = SpeechScoring.score(it),
+                                            language = it.language,
+                                        )
+                                    }
+                            } else {
+                                emptyList()
+                            },
+                            uncertainty = verdict.reason,
                         ),
                     )
                     // Every segment in the window is now text; the audio can go with it.

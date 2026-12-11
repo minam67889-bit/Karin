@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
@@ -70,13 +71,19 @@ class WhisperAsrEngine(
             val t1 = obj["t1"]?.jsonPrimitive?.longOrNull ?: t0
             val text = obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
             if (text.isEmpty()) return@mapIndexedNotNull null
+            // Confidence comes from the JNI (D-094): average token log-probability and the no-speech
+            // probability. Without them, "which of three decodes is better" would be decided by length.
+            val logprob = obj["logprob"]?.jsonPrimitive?.doubleOrNull
+            val noSpeech = obj["nspeech"]?.jsonPrimitive?.doubleOrNull
             TranscriptSegment(
                 index = index,
                 // whisper reports centiseconds.
                 range = TimeRange(startMs = t0 * 10, endMs = t1 * 10),
                 text = text,
                 language = detected,
-                confidence = null,
+                confidence = logprob?.let { kotlin.math.exp(it) },
+                logprob = logprob,
+                noSpeechProb = noSpeech,
             )
         }
         return Transcript(segments = mapped, language = detected, modelId = modelId + "@" + sampleRate + "Hz")

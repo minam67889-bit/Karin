@@ -149,6 +149,23 @@ class TelegramController(
         }
     }
 
+    /** Chats kept warm: always in the assistant's context, a few lines each (D-094). */
+    var warm by mutableStateOf(store.warmChats())
+        private set
+
+    fun toggleWarm(chatId: Long) {
+        val nowWarm = chatId !in warm
+        store.setWarm(chatId, nowWarm)
+        warm = store.warmChats()
+        // Warming selects the chat, so the two switches can never contradict each other.
+        selected = store.selectedChats()
+        notice = if (nowWarm) {
+            "kept warm: its newest messages are always in the assistant's context"
+        } else {
+            "no longer warm"
+        }
+    }
+
     fun toggleSelected(chatId: Long) {
         val nowSelected = chatId !in selected
         store.setSelected(chatId, nowSelected)

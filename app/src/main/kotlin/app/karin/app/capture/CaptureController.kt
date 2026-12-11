@@ -227,6 +227,20 @@ class CaptureController(
         message = if (fast) "fast profile: 12 s windows, 4 threads" else "careful profile: 25 s windows, 2 threads"
     }
 
+    /** Thorough mode: up to three decodes per window, best kept (D-094). */
+    val thorough: Boolean get() = settings.thorough
+
+    fun setThorough(on: Boolean) {
+        session.transcriptionSettings.update { it.copy(thorough = on) }
+        settings = session.transcriptionSettings.get()
+        message = if (on) {
+            "thorough: every window is decoded up to three times and the best one is kept"
+        } else {
+            "single decode: extra passes only when the first one looks unsure"
+        }
+        app.karin.app.diagnostic.DiagnosticLog.event("SPEECH", "thorough mode changed", "on" to on)
+    }
+
     /** Gives the parked segments another chance — the button that answers "why did these never convert?". */
     fun retryParked() {
         val count = session.segments.retryFailed()
