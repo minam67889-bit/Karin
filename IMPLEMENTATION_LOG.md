@@ -502,3 +502,14 @@ not be installed until the secret holds the real keystore.
 | Clocks | `recordedAtEpochMs` on segments and transcripts; retention and the Memory header use it. | Compile. |
 | VAD | Absolute threshold −45 dBFS (was −38). | `EnergyVadTest` still green. |
 | Provenance | The contributed report and its apply notes live in `docs/asr/` so the measurements are not lost. | Docs check. |
+
+### M1.32 — the published APK is proved to be the built commit (2026-12-09)
+
+Three release APKs from three different commits all came out at exactly 46,097,654 bytes (debug:
+83,041,338 B). Sizes cannot distinguish a fresh build from a stale file, and the release asset is not
+downloadable from the development sandbox, so the only available proof had to come from the build itself:
+the `APK` job now greps `classes*.dex` inside the release APK for string literals that exist only in the
+newest code (`deviceHz` from D-091, `stopping after the current window` from D-090, `recordedAtEpochMs`
+from the clock fix), prints the APK's SHA-256 in the job summary, and fails the run if any marker is
+missing. Run `48751233767` (commit `f43ae4e`) passed all three, so `karin-m1-f43ae4e-release.apk` is
+provably built from D-090 + D-091 — the identical byte counts are alignment luck, not caching.
