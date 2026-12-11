@@ -610,3 +610,19 @@ tests from D-093.
 * **`MainActivity`:** wires the one cross-tab call (`askNow` + switch to the chat tab).
 * **Tests:** 8 `TelegramContextTest` cases (neighbour window, clamping, speaker labels, unknown anchor, stable
   ids, newest-lines-only, empty chat, label).
+
+### M1.37 — voice prints, named speakers, and a tally that can be wrong (2026-12-09)
+
+* **`VoiceFeatures`** (new, pure): 512-point radix-2 FFT, 26 mel filters, DCT-II → 13 cepstra, mean + spread,
+  autocorrelation pitch, RMS loudness → 28-dim L2-normalised print; null for silence and for fragments.
+* **`SpeakerBook`** (new): encrypted `speakers.json` of named profiles with running-mean centroids, cosine
+  matching with a similarity floor and a margin, a `SpeakerTally` of guesses-vs-corrections, `forget`, `clear`.
+* **`TranscriptRecord`:** `speaker`, `speakerAuto`, `speakerSimilarity`, `voice` (the print itself).
+  `TranscriptStore.updateSpeaker`.
+* **`TranscriptionQueue`:** computes the print from `window.pcm` before the audio is dropped, matches it when
+  `autoSpeakers` is on, stores the guess and logs `SPEECH speaker suggested` with similarity and margin.
+* **`TranscriptionSettings.autoSpeakers = true`** (free: no extra decode).
+* **Memory:** every transcript shows `voice: …` (`not analysed` / `unknown — name it` / `Name (auto)`), with an
+  inline editor, a "This is me" shortcut, and a header line reporting how often auto labels survived.
+* **Tests:** 8 `VoiceFeaturesTest` cases (unit vector, silence refused, short fragment refused, same tone
+  identical, different tones apart, noise tolerated, merge keeps unit length, unusable comparison is zero).

@@ -52,6 +52,12 @@ data class TranscriptionSettings(
      */
     val thorough: Boolean = false,
     /**
+     * Suggest who was speaking (D-096). On by default because it costs nothing extra: the voice print is
+     * computed from audio that is about to be deleted anyway. Suggestions are marked and always correctable;
+     * with no voice enrolled it produces nothing.
+     */
+    val autoSpeakers: Boolean = true,
+    /**
      * Where recognition runs (D-092). Empty/off means "whisper on this phone", exactly as before, so an
      * install that never opened the settings behaves identically.
      */

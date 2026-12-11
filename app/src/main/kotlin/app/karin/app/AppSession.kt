@@ -48,6 +48,8 @@ class AppSession(
     /** Speech segments (encrypted PCM until transcribed) — the always-on capture's landing zone. */
     val segments = SegmentSpool(cipher, File(graph.dataDir, "audio").apply { mkdirs() }, json)
     val transcripts = TranscriptStore(json)
+    /** Named voices and their prints (D-096) — empty until the owner names one. */
+    val speakers = app.karin.app.speech.SpeakerBook(json)
 
     val embeddings = EmbeddingStore(json)
 
@@ -71,6 +73,7 @@ class AppSession(
         settings = transcriptionSettings,
         semantic = semantic,
         runs = transcriptionRuns,
+        speakers = speakers,
     )
 
     /**

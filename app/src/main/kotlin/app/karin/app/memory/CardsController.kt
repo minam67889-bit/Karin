@@ -91,6 +91,52 @@ class CardsController(
         refreshTranscripts()
     }
 
+    // ── speakers (D-096) ─────────────────────────────────────────────────────
+
+    /** Everyone the app can recognise; empty until one voice is named. */
+    val speakerProfiles: List<app.karin.app.speech.SpeakerProfile> get() = session.speakers.profiles()
+
+    /** How often the app's own labels survived the owner's correction. */
+    val speakerTally: app.karin.app.speech.SpeakerTally get() = session.speakers.tally()
+
+    /**
+     * Names the speaker of one transcript and teaches the profile from the print stored with it.
+     *
+     * Two things happen at once and they are deliberately separate: the record gets the owner's word (a fact),
+     * and the profile gets one more sample (a statistic). A guessed label that the owner leaves alone counts as
+     * a hit; one they change counts as a miss — that is the only honest way to know whether any of this works.
+     */
+    fun nameSpeaker(record: app.karin.app.speech.TranscriptRecord, name: String) {
+        val clean = name.trim().take(40)
+        session.transcripts.updateSpeaker(record.segmentId, clean.ifBlank { null }, auto = false) ?: return
+        if (clean.isNotBlank()) {
+            val vector = record.voice
+                .takeIf { it.size == app.karin.app.speech.VoiceFeatures.DIM }
+                ?.toFloatArray()
+            session.speakers.label(
+                name = clean,
+                vector = vector,
+                self = clean.equals("me", true) || clean.equals("من", true),
+                nowMs = System.currentTimeMillis(),
+            )
+        }
+        if (record.speakerAuto) {
+            session.speakers.recordAuto(record.speaker.equals(clean, ignoreCase = true))
+        }
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "STORE", "transcript speaker named",
+            "segment" to record.segmentId,
+            "name" to clean.ifBlank { "(cleared)" },
+            "wasAuto" to record.speakerAuto,
+        )
+        refreshTranscripts()
+    }
+
+    fun forgetSpeaker(name: String) {
+        session.speakers.forget(name)
+        refreshTranscripts()
+    }
+
     fun refresh() {
         cards = session.cards.all()
         transcripts = session.transcripts.list()

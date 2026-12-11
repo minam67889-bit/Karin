@@ -45,6 +45,8 @@ class TranscriptionQueue(
     private val semantic: SemanticIndex? = null,
     /** The last pass, persisted so "it finished" survives the tab being recreated (D-090). */
     private val runs: TranscriptionRunStore? = null,
+    /** Voice prints and the people they belong to; null disables speaker suggestions entirely. */
+    private val speakers: SpeakerBook? = null,
 ) {
     private val store = InMemoryJobStore()
     private val coalescer = SegmentCoalescer(spool)
@@ -336,6 +338,11 @@ class TranscriptionQueue(
                         "score" to "%.2f".format(SpeechScoring.score(verdict.best)),
                         "uncertain" to verdict.uncertain,
                     )
+                    // Taken from audio that is about to be deleted, before it is deleted: after this line
+                    // the only record of how someone sounded is these 28 numbers (D-096).
+                    val voice = runCatching { VoiceFeatures.of(window.pcm, window.sampleRate) }.getOrNull()
+                    val speakerMatch = if (settings.get().autoSpeakers) speakers?.match(voice) else null
+                    val named = speakerMatch?.takeIf { it.confident }
                     transcripts.save(
                         TranscriptRecord(
                             segmentId = window.key,
@@ -364,8 +371,19 @@ class TranscriptionQueue(
                                 emptyList()
                             },
                             uncertainty = verdict.reason,
+                            speaker = named?.profile?.name,
+                            speakerAuto = named != null,
+                            speakerSimilarity = named?.similarity,
+                            voice = voice?.toList() ?: emptyList(),
                         ),
                     )
+                    if (named != null) {
+                        DiagnosticLog.event(
+                            "SPEECH", "speaker suggested",
+                            "name" to named.profile?.name, "similarity" to "%.3f".format(named.similarity),
+                            "margin" to "%.3f".format(named.margin),
+                        )
+                    }
                     // Every segment in the window is now text; the audio can go with it.
                     doneKeys += window.key
                     window.ids.forEach { spool.markTranscribed(it, detected) }

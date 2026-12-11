@@ -46,6 +46,20 @@ data class TranscriptRecord(
     val alternatives: List<TranscriptAlternative> = emptyList(),
     /** Why the passes were not trusted, in words; null when the first decode was convincing. */
     val uncertainty: String? = null,
+    /**
+     * Who was speaking, as the owner named them (D-096). Null is "not known" — never "someone", and never a
+     * guess presented as a fact.
+     */
+    val speaker: String? = null,
+    /** True when the app guessed [speaker] and the owner has not confirmed it yet. */
+    val speakerAuto: Boolean = false,
+    /** The similarity that produced the guess, kept so a wrong label can be traced to a number. */
+    val speakerSimilarity: Double? = null,
+    /**
+     * The voice print of this window (28 numbers, see [VoiceFeatures]). Kept so renaming months later still
+     * teaches the profile — the audio is long gone by then, and that is the point.
+     */
+    val voice: List<Float> = emptyList(),
 )
 
 class TranscriptStore(private val store: EncryptedJson) {
@@ -55,6 +69,14 @@ class TranscriptStore(private val store: EncryptedJson) {
     fun list(): List<TranscriptRecord> = store.read(name, serializer, emptyList()).sortedByDescending { it.startMs }
 
     fun find(segmentId: String): TranscriptRecord? = list().firstOrNull { it.segmentId == segmentId }
+
+    /** Names (or un-names) the speaker of one transcript; the text is untouched. */
+    fun updateSpeaker(segmentId: String, speaker: String?, auto: Boolean, similarity: Double? = null): TranscriptRecord? {
+        val record = find(segmentId) ?: return null
+        val updated = record.copy(speaker = speaker, speakerAuto = auto, speakerSimilarity = similarity)
+        save(updated)
+        return updated
+    }
 
     fun save(record: TranscriptRecord) {
         store.write(name, serializer, list().filterNot { it.segmentId == record.segmentId } + record)

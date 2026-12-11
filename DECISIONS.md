@@ -931,3 +931,34 @@ the right number, and whether flood waits make "Fetch newest" feel stuck.
 
 **Rejected.** Making it *exactly* Telegram (folders, reactions, media, drafts) — that is a client, and this is a
 memory. Also rejected: sending messages on the owner's behalf; drafting is allowed, sending stays off (D-030).
+
+## D-096 — Who is speaking: named voices, learned only from corrections (2026-12-09)
+
+**Context.** The owner asked for speaker recognition — "himself or someone else" — as the thing that would make
+the memory worth reading. The honest options were a neural speaker embedder (ECAPA-TDNN/TitaNet, tens of MB of
+weights this repository cannot fetch) or nothing.
+
+**Decision.** Nothing was faked, and something real was built:
+
+* **A voice print from the audio that is already being deleted.** 13 mel-cepstral coefficients (mean + spread),
+  median pitch and loudness, L2-normalised — 28 numbers (`VoiceFeatures`, pure Kotlin with its own radix-2 FFT
+  and mel filterbank, 8 unit tests). It costs no extra battery: it is computed from the PCM the decoder already
+  holds, seconds before that PCM is deleted.
+* **Names come from the owner, never from the app.** `SpeakerBook` holds profiles built from named samples; a
+  new window is labelled only when the best cosine similarity clears **0.92** *and* beats the runner-up by
+  **0.03**. Otherwise the label is empty — because "unknown" is a fact and a wrong name is a lie about someone
+  else's words.
+* **Every guess is visibly a guess.** `speakerAuto = true`, shown as `Ali (auto)`, correctable in one tap; the
+  correction teaches the profile (running mean, re-normalised) and updates a tally. The Memory header prints the
+  tally — "voice labels right 80% of the time (8/10)" — so the accuracy claim has a denominator instead of
+  enthusiasm.
+* **Labels survive without audio.** The print is stored on the transcript, which is what makes renaming a
+  month-old record still useful; the audio was deleted long before (D-067).
+
+**Rejected.** Pitch thresholds as identity ("low voice = him") — a cold, a phone call and a room change all move
+pitch more than they move a person. Also rejected: claiming this is diarization. It is *speaker labelling with
+one enrolled voice at a time*, and the UI says so (KI-58).
+
+**Consequence.** With two or three enrolled voices this separates "me" from "someone" well enough to be worth
+reading, and it degrades honestly to "unknown" when it is not sure. A real embedding model remains the upgrade
+path, and the store is shaped so swapping the print for one is a single function.

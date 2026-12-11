@@ -125,8 +125,15 @@ fun MemoryScreen(controller: CardsController, onOpenModels: () -> Unit = {}) {
             return@Column
         }
         Hint(
-            "${controller.cards.size} cards · ${controller.coreCount} core · ${controller.transcripts.size} speech · " +
-                "stored encrypted on this device",
+            buildString {
+                append("${controller.cards.size} cards · ${controller.coreCount} core · ${controller.transcripts.size} speech")
+                val tally = controller.speakerTally
+                val accuracy = tally.accuracy
+                if (accuracy != null) {
+                    append(" · voice labels right ${"%.0f".format(accuracy * 100)}% of the time (${tally.agreed}/${tally.auto})")
+                }
+                append(" · stored encrypted on this device")
+            },
         )
         if (controller.transcripts.isEmpty()) {
             TextButton(onClick = onOpenModels) {
@@ -167,6 +174,8 @@ private fun TranscriptRow(
     var editing by remember(record.segmentId) { mutableStateOf(false) }
     var draft by remember(record.segmentId, record.text) { mutableStateOf(record.text) }
     var variants by remember(record.segmentId) { mutableStateOf(false) }
+    var naming by remember(record.segmentId) { mutableStateOf(false) }
+    var nameDraft by remember(record.segmentId, record.speaker) { mutableStateOf(record.speaker.orEmpty()) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -214,6 +223,52 @@ private fun TranscriptRow(
                 )
             } else {
                 Text(record.text, style = MaterialTheme.typography.bodySmall)
+            }
+
+            // Who was speaking (D-096). A guess is shown as a guess — "Ali (auto)" — because a name attached
+            // to someone's private words is a factual claim, and the owner is the only one who can settle it.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = { naming = !naming; nameDraft = record.speaker.orEmpty() }) {
+                    Text(
+                        when {
+                            record.speaker.isNullOrBlank() && record.voice.isEmpty() -> "voice: not analysed"
+                            record.speaker.isNullOrBlank() -> "voice: unknown — name it"
+                            record.speakerAuto -> "voice: ${record.speaker} (auto)"
+                            else -> "voice: ${record.speaker}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (record.speakerAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (record.speakerAuto) {
+                    Text("guessed", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (naming) {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Who is this?") },
+                    singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Button(
+                        onClick = { controller.nameSpeaker(record, nameDraft); naming = false },
+                        enabled = nameDraft.trim() != record.speaker.orEmpty(),
+                    ) { Text("Save") }
+                    TextButton(onClick = { nameDraft = "me"; controller.nameSpeaker(record, "me"); naming = false }) {
+                        Text("This is me", style = MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(onClick = { nameDraft = ""; controller.nameSpeaker(record, ""); naming = false }) {
+                        Text("Clear", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text(
+                    "Saving also teaches this voice a little; the audio itself was already deleted, so nothing " +
+                        "new is kept.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
 
             // Only present when more than one decode ran and they did not agree; otherwise there is no
