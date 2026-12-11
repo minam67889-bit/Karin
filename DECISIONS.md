@@ -962,3 +962,18 @@ one enrolled voice at a time*, and the UI says so (KI-58).
 **Consequence.** With two or three enrolled voices this separates "me" from "someone" well enough to be worth
 reading, and it degrades honestly to "unknown" when it is not sure. A real embedding model remains the upgrade
 path, and the store is shaped so swapping the print for one is a single function.
+
+## D-097 — One palette, one navigation language (2026-12-09)
+
+**Context.** The Telegram tab had been redesigned into something the owner recognises, and everything around it
+still looked like the Material default: purple accents, cards that all shout at the same volume, and a bottom bar
+whose six items were the first letters of their labels — **two of which were "M"**.
+
+**Decision.** The palette the Telegram screen was already using becomes the app's (`KarinTheme`): deep ink, one
+accent for anything actionable, muted grey for explanation, one red for failure. The bottom bar uses a distinct
+glyph per tab. No new component library, no icon dependency: the change is a colour scheme and six characters,
+because the problem was contrast and hierarchy, not decoration.
+
+**Consequence.** Every existing screen inherits the new colours without being rewritten, which is what made this
+a one-file change instead of a redesign of five screens. Screens that carry their own palette (Telegram) keep it —
+it is the same palette, deliberately.

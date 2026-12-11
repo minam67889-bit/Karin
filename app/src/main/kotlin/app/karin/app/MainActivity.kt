@@ -6,12 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +23,7 @@ import app.karin.app.chat.ChatController
 import app.karin.app.memory.CardsController
 import app.karin.app.model.ModelsController
 import app.karin.app.ui.ModelsScreen
+import app.karin.app.ui.KarinTheme
 import app.karin.app.telegram.TelegramController
 import app.karin.app.ui.CaptureScreen
 import app.karin.app.ui.ChatScreen
@@ -40,7 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as KarinApplication).graph
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) { KarinRoot(graph) }
+            KarinTheme { KarinRoot(graph) }
         }
     }
 }
@@ -80,13 +79,15 @@ fun KarinRoot(graph: AppGraph) {
     }
 }
 
-private enum class Tab(val label: String) {
-    CHAT("Chat"),
-    MEMORY("Memory"),
-    RECORD("Record"),
-    TELEGRAM("Telegram"),
-    MODELS("Models"),
-    STATUS("Status"),
+// One glyph per tab, and never a first letter: "Memory" and "Models" both start with M and the bar showed
+// two identical "M"s, which is how a navigation bar stops being read (D-097).
+private enum class Tab(val label: String, val glyph: String) {
+    CHAT("Chat", "✦"),
+    MEMORY("Memory", "❏"),
+    RECORD("Record", "●"),
+    TELEGRAM("Telegram", "✈"),
+    MODELS("Models", "◈"),
+    STATUS("Status", "≡"),
 }
 
 @Composable
@@ -128,7 +129,7 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
                                 else -> Unit
                             }
                         },
-                        icon = { Text(entry.label.take(1)) },
+                        icon = { Text(entry.glyph) },
                         label = { Text(entry.label) },
                     )
                 }
