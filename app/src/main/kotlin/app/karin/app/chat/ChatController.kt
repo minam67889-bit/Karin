@@ -96,6 +96,12 @@ class ChatController(
 
     fun send(text: String) {
         val entry = selectedModel ?: run { error = "Import a .gguf model first."; return }
+        // Refuse anything that is not a chat model by name *and* by kind (D-092). llama.cpp aborts on an
+        // embedding GGUF instead of returning an error, and an abort closes the app with no message.
+        if (entry.modelKind != app.karin.app.model.ModelKind.LLM) {
+            error = "${entry.fileName} is a ${entry.kind.lowercase()} file, not a chat model — open Models and change its kind"
+            return
+        }
         val conversation = current ?: run { newConversation(); current } ?: return
         if (text.isBlank() || busy) return
 

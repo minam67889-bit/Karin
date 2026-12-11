@@ -45,6 +45,11 @@ data class TranscriptionSettings(
     val threads: Int = 4,
     /** Gaps larger than this are treated as separate utterances, not as one window. */
     val maxGapMs: Int = 1_500,
+    /**
+     * Where recognition runs (D-092). Empty/off means "whisper on this phone", exactly as before, so an
+     * install that never opened the settings behaves identically.
+     */
+    val remote: RemoteSpeech = RemoteSpeech(),
 ) {
     val languageHint: String? get() = language.takeIf { it != "auto" && it.isNotBlank() }
 

@@ -513,3 +513,29 @@ newest code (`deviceHz` from D-091, `stopping after the current window` from D-0
 from the clock fix), prints the APK's SHA-256 in the job summary, and fails the run if any marker is
 missing. Run `48751233767` (commit `f43ae4e`) passed all three, so `karin-m1-f43ae4e-release.apk` is
 provably built from D-090 + D-091 — the identical byte counts are alignment luck, not caching.
+
+### M1.33 — server-side recognition, and the embedding-model crash (2026-12-09)
+
+**App.** `speech/RemoteAsr.kt` (settings + OpenAI-compatible client + hand-written WAV writer),
+`TranscriptionQueue` now drives an `AsrEngine` port with a remote path that needs no local model,
+`CaptureController.applyServer/testServer`, a "Recognition server (recommended)" card in the Record tab,
+`network_security_config.xml`, `NetworkPolicy.Purpose.SPEECH_SERVER`.
+
+**Model safety.** `ModelManager.import` classifies GGUF by name (`guessKind`) instead of "not whisper ⇒ chat
+model"; `setActiveLlm` returns `false` for a non-chat file and logs the refusal; `ChatController.send`
+refuses again with a sentence; `reclassifyMislabeled()` runs at startup and repairs `bge-m3`-class entries
+that older builds registered as chat models.
+
+**Server.** `server/karin-asr/`: FastAPI gateway (`/health`, `/v1/audio/transcriptions`, `/`), faster-whisper
+engine, conditioning chain (high-pass → spectral/DeepFilterNet → −20 dBFS normalisation), Persian text
+cleaner, Docker image + compose (+ GPU override), `install.sh`, `selftest.sh`, `bench.sh`, Persian README.
+`KARIN_ASR_DRY_RUN=1` starts the API with a fake engine so the contract is testable anywhere.
+
+**Tests.** 20 pytest tests in `server/karin-asr/tests/` (auth, ready/loading, 16 k and 44.1 k uploads,
+empty and garbage audio, plain-text format, Persian normalisation, duplicate-sentence removal, emphasis kept,
+conditioning levels, silence not amplified). They caught one real defect before release: the
+`X-Karin-Denoise` header contained a `→`, and non-latin-1 header values make Starlette fail the whole
+response — the phone would have seen "server answered 500" for a working transcription.
+
+**Not verified.** Nothing has run against `3.138.187.37`; this sandbox cannot reach it (see KI-46). No APK
+was built from this commit yet.

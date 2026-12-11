@@ -4,6 +4,7 @@ import app.karin.app.capture.SegmentSpool
 import app.karin.app.diagnostic.DiagnosticLog
 import app.karin.app.model.ModelEntry
 import app.karin.app.model.ModelManager
+import app.karin.engine.speech.AsrEngine
 import app.karin.engine.speech.WhisperAsrEngine
 import app.karin.pipeline.InMemoryJobStore
 import app.karin.pipeline.Job
@@ -50,7 +51,7 @@ class TranscriptionQueue(
     // One transcriber at a time. The worker, the button and the service can all fire; two whisper
     // decodes on one phone is how it gets hot for no extra text (D-083).
     private val gate = kotlinx.coroutines.sync.Mutex()
-    private var engine: WhisperAsrEngine? = null
+    private var engine: AsrEngine? = null
     private var engineModelId: String? = null
 
     /** Load failures since the last success, and when the next automatic attempt is allowed. */
@@ -152,15 +153,21 @@ class TranscriptionQueue(
         stopRequested = false
         val startedAt = System.currentTimeMillis()
         val config = settings.get()
-        val asrModel = models.activeAsr()
-        if (asrModel == null) {
+        // A configured server wins and makes the local whisper model optional (D-092). The phone then
+        // only uploads a window and waits — the only way an accurate model fits this device at all.
+        val remote = config.remote
+        val useRemote = remote.usable
+        val asrModel = if (useRemote) null else models.activeAsr()
+        if (asrModel == null && !useRemote) {
             val why = if (WhisperAsrEngine.supported())
-                "no speech model is set — import a multilingual whisper .bin in Models"
-            else "this APK has no whisper native library"
+                "no speech model is set — import a multilingual whisper .bin in Models, or point the app at a server"
+            else "this APK has no whisper native library — point the app at a server in the Record tab"
             _state.value = Progress(pending = pendingCount(), phase = "failed", error = why, errorAtMs = System.currentTimeMillis())
             DiagnosticLog.error("SPEECH", "no usable speech model", null, "reason" to why)
             return _state.value
         }
+        // One label for the engine, printed everywhere, so "which engine ran?" is never a guess.
+        val modelLabel = asrModel?.fileName ?: (remote.model + " @ " + remote.host)
 
         val coalesced = coalescer.coalesce(spool.pendingTranscription(), config)
         // Audio that cannot be read must stop being "pending" the moment we know, or every pass spends
@@ -175,7 +182,7 @@ class TranscriptionQueue(
                 pending = pendingCount(),
                 phase = "idle",
                 parked = spool.parkedCount(),
-                model = asrModel.fileName,
+                model = modelLabel,
                 message = if (coalesced.unreadable.isEmpty()) "nothing to transcribe"
                 else "${coalesced.unreadable.size} segment(s) had no readable audio and are parked",
             )
@@ -185,15 +192,15 @@ class TranscriptionQueue(
         DiagnosticLog.event(
             "SPEECH", "pass start",
             "windows" to windows.size, "pending" to pendingCount(),
-            "model" to asrModel.fileName, "sizeMb" to asrModel.sizeBytes / (1024 * 1024),
+            "model" to modelLabel, "sizeMb" to (asrModel?.sizeBytes ?: 0L) / (1024 * 1024),
             "language" to config.language,
         )
 
         // The load is the expensive, silent part. Say it is happening, and time it.
         _state.value = Progress(
             running = true,
-            phase = if (engineModelId == asrModel.id && engine != null) "transcribing" else "loading",
-            model = asrModel.fileName,
+            phase = if (engine != null && engineModelId == engineKeyFor(asrModel, remote)) "transcribing" else "loading",
+            model = modelLabel,
             windows = windows.size,
             pending = windows.size,
             freeHeapMb = freeHeapMb(),
@@ -209,7 +216,7 @@ class TranscriptionQueue(
             _state.value = Progress(
                 running = false,
                 phase = "failed",
-                model = asrModel.fileName,
+                model = modelLabel,
                 pending = pendingCount(),
                 error = error,
                 errorAtMs = System.currentTimeMillis(),
@@ -218,22 +225,22 @@ class TranscriptionQueue(
                 message = "model failed to load (attempt $loadFailures of $MAX_LOAD_FAILURES)",
             )
             DiagnosticLog.event(
-                "SPEECH", "model failed to load", "model" to asrModel.fileName,
+                "SPEECH", "model failed to load", "model" to modelLabel,
                 "error" to error, "failures" to loadFailures, "nextAttemptMin" to (backoffMs(loadFailures) / 60_000),
                 "freeHeapMb" to freeHeapMb(),
             )
             return _state.value
         }
-        val whisper = loaded.getOrThrow()
+        val asr = loaded.getOrThrow()
         loadFailures = 0
         nextAttemptAtMs = 0
         val loadMs = _state.value.loadMs
 
         _state.value = _state.value.copy(
             phase = "transcribing",
-            message = "transcribing ${windows.size} window(s) with ${asrModel.fileName}",
+            message = "transcribing ${windows.size} window(s) with ${modelLabel}",
         )
-        DiagnosticLog.event("SPEECH", "model loaded", "model" to asrModel.fileName, "loadMs" to loadMs, "freeHeapMb" to freeHeapMb())
+        DiagnosticLog.event("SPEECH", "engine ready", "model" to modelLabel, "loadMs" to loadMs, "freeHeapMb" to freeHeapMb())
 
         for (window in windows) store.enqueue(job(window.key))
         val byKey = windows.associateBy { it.key }
@@ -250,7 +257,7 @@ class TranscriptionQueue(
             handlers = mapOf(
                 Stage.TRANSCRIBE to StageHandler { job ->
                     val window = byKey[job.targetId] ?: error("window vanished")
-                    val result = whisper.transcribe(
+                    val result = asr.transcribe(
                         window.pcm,
                         window.sampleRate,
                         language = config.languageHint,
@@ -286,7 +293,7 @@ class TranscriptionQueue(
                             segmentIds = window.ids,
                             text = text,
                             language = detected,
-                            modelId = whisper.modelId,
+                            modelId = asr.modelId,
                             startMs = window.startMs,
                             endMs = window.endMs,
                             createdAt = System.currentTimeMillis(),
@@ -355,7 +362,7 @@ class TranscriptionQueue(
                 failed > 0 && done == 0 -> "failed"
                 else -> "done"
             },
-            model = asrModel.fileName,
+            model = modelLabel,
             loadMs = loadMs,
             windows = windows.size,
             freeHeapMb = freeHeapMb(),
@@ -387,7 +394,7 @@ class TranscriptionQueue(
                         parked = parked,
                         stoppedByOwner = stopped,
                         windows = windows.size,
-                        model = asrModel.fileName,
+                        model = modelLabel,
                         error = errors.firstOrNull(),
                     ),
                 )
@@ -401,6 +408,17 @@ class TranscriptionQueue(
         return progress
     }
 
+    /** Drops whatever engine is cached. Only whisper owns native memory; a server engine owns nothing. */
+    private fun releaseEngine() {
+        (engine as? WhisperAsrEngine)?.release()
+        engine = null
+        engineModelId = null
+    }
+
+    /** The identity of the engine the current settings describe — server or a specific local file. */
+    private fun engineKeyFor(model: ModelEntry?, remote: RemoteSpeech): String =
+        if (model == null) "remote:${remote.base}:${remote.model}:${remote.denoise}" else model.id
+
     /**
      * Loads the model and reports why it failed as a sentence, not as a boolean.
      *
@@ -408,11 +426,27 @@ class TranscriptionQueue(
      * file is gone, and whisper refused the file (corrupt download, wrong quantisation, or simply not
      * enough RAM for a 800 MB model next to llama and TDLib).
      */
-    private fun loadEngine(model: ModelEntry, config: TranscriptionSettings): Result<WhisperAsrEngine> {
+    private fun loadEngine(entry: ModelEntry?, config: TranscriptionSettings): Result<AsrEngine> {
+        // A server engine needs no load: there is nothing to open, and pretending to "load" it would put
+        // a meaningless few hundred milliseconds in the load counter (D-092).
+        val remote = config.remote
+        if (remote.usable) {
+            val key = engineKeyFor(entry, remote)
+            engine?.let { if (engineModelId == key) return Result.success(it) }
+            releaseEngine()
+            val created = RemoteAsrEngine(remote)
+            engine = created
+            engineModelId = key
+            _state.update { it.copy(loadMs = 0) }
+            DiagnosticLog.event(
+                "SPEECH", "server engine selected",
+                "host" to remote.host, "model" to remote.model, "denoise" to remote.denoise,
+            )
+            return Result.success(created)
+        }
+        val model = entry ?: return Result.failure(IllegalStateException("no speech model is selected"))
         engine?.let { if (engineModelId == model.id) return Result.success(it) }
-        engine?.release()
-        engine = null
-        engineModelId = null
+        releaseEngine()
 
         if (!WhisperAsrEngine.supported()) {
             DiagnosticLog.error("SPEECH", "whisper native library missing")
@@ -458,10 +492,24 @@ class TranscriptionQueue(
         if (!gate.tryLock()) return "already transcribing"
         return try {
             val config = settings.get()
+            // With a server configured, "Test model load" becomes "Test server": the question the owner
+            // is actually asking is whether the address and token work (D-092).
+            if (config.remote.usable) {
+                val health = RemoteAsrEngine(config.remote).health()
+                _state.value = Progress(
+                    phase = if (health.ok) "idle" else "failed",
+                    model = config.remote.model + " @ " + config.remote.host,
+                    error = if (health.ok) null else health.message,
+                    errorAtMs = if (health.ok) 0 else System.currentTimeMillis(),
+                    message = health.message,
+                )
+                return if (health.ok) {
+                    "server ok in ${health.latencyMs} ms" +
+                        (health.serverModel?.let { " (model: $it)" } ?: "")
+                } else "server: ${health.message}"
+            }
             val model = models.activeAsr() ?: return "no speech model is set — import a .bin in Models"
-            engine?.release()
-            engine = null
-            engineModelId = null
+            releaseEngine()
             loadFailures = 0
             nextAttemptAtMs = 0
             _state.value = Progress(running = true, phase = "loading", model = model.fileName, freeHeapMb = freeHeapMb())
@@ -517,9 +565,7 @@ class TranscriptionQueue(
     }
 
     fun release() {
-        engine?.release()
-        engine = null
-        engineModelId = null
+        releaseEngine()
     }
 
     /** A failed load waits longer each time; a person pressing the button always jumps the queue. */

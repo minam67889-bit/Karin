@@ -1,0 +1,32 @@
+# `docker compose up -d --build` is the whole deployment.
+#
+# The named volume holds the model weights, so a rebuild does not re-download 3 GB and the first start
+# after an update is as fast as the tenth.
+name: karin-asr
+
+services:
+  asr:
+    build: .
+    image: karin-asr:1
+    container_name: karin-asr
+    restart: unless-stopped
+    ports:
+      - "${LISTEN_PORT:-8080}:8080"
+    env_file:
+      - .env
+    environment:
+      HF_HOME: /models
+      MODEL_DIR: /models
+    volumes:
+      - models:/models
+    # A 4 GB box with a 3 GB model on top of the page cache will OOM-kill the container rather than
+    # return an error; this makes the limit explicit instead of hoping.
+    mem_limit: ${MEM_LIMIT:-6g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  models:

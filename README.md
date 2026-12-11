@@ -26,6 +26,13 @@ access. That limitation is recorded, not glossed over — see `TEST_RESULTS.md` 
 | [`docs/README.md`](docs/README.md) | the architecture set (15 documents + 17 ADRs) |
 | [`research/README.md`](research/README.md) | Stage 1 evidence |
 
+## Speech server (optional, recommended)
+
+Recognition can run on the owner's own machine instead of the phone — better model, noise reduction, and
+no heat on the device. Everything needed is in [`server/karin-asr/`](server/karin-asr/README.fa.md)
+(FastAPI + faster-whisper, Docker, `install.sh`, `selftest.sh`, 20 unit tests). The phone side is the
+"Recognition server" card in the Record tab (D-092).
+
 ## Build it
 
 ```bash

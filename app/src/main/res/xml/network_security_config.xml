@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain HTTP is allowed, and only because the recognition server is the owner's own machine, addressed
+  by IP (D-092). Android refuses cleartext by default, which would have made every window fail with an
+  error that looks like a server problem; this file says the decision out loud instead.
+
+  Nothing else in the app speaks HTTP. If the server ever gets a domain and a certificate, set
+  cleartextTrafficPermitted="false" here, and the app will need the https:// URL — no other change.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

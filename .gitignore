@@ -29,3 +29,10 @@ signing/keystore.properties
 # Native artefacts restored/placed by CI only (D-068)
 app/src/main/jniLibs/
 signing/SIGNING_KEY.txt
+
+# python (server tests)
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+server/karin-asr/.env

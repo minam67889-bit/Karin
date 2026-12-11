@@ -1,0 +1,9 @@
+# Pinned to ranges, not exact versions: the server is the owner's machine, and a security update to any
+# of these should not require a code change here.
+faster-whisper>=1.0,<2
+fastapi>=0.110,<1
+uvicorn[standard]>=0.29,<1
+python-multipart>=0.0.9,<1
+numpy>=1.26,<3
+scipy>=1.11,<2
+noisereduce>=3.0,<4

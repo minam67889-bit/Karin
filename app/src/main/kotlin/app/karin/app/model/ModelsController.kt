@@ -171,7 +171,13 @@ class ModelsController(
 
     fun use(entry: ModelEntry) {
         when (entry.modelKind) {
-            ModelKind.LLM -> session.models.setActiveLlm(entry.id)
+            ModelKind.LLM -> {
+                // A refused file is a message, never silence: llama.cpp aborts on an embedding GGUF and
+                // the owner would only see the app close (D-092).
+                if (!session.models.setActiveLlm(entry.id)) {
+                    notice = "${entry.fileName} is marked as ${entry.kind.lowercase()} — change its kind first"
+                }
+            }
             ModelKind.ASR -> session.models.setActiveAsr(entry.id)
             ModelKind.EMBED -> session.models.setActiveEmbed(entry.id)
         }

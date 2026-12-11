@@ -82,6 +82,12 @@ class AppSession(
 
     val chatEngine = ChatEngine(graph.llmEngine, models, retriever)
 
+    init {
+        // Repair what older builds wrote (D-092): every `.gguf` used to be imported as a chat model, so a
+        // `bge-m3` embedding file sits in the chat list and takes the process down when tapped.
+        runCatching { models.reclassifyMislabeled() }
+    }
+
 
     fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }

@@ -770,3 +770,45 @@ and found the cause was **not** the model:
 **Consequence.** Four different symptoms — wrong text, heat, "audio disappeared", "1970" — had four
 different causes, and none of them was the model. The engine decision (whisper vs streaming vs cloud) stays
 open; this makes whisper *correct* first.
+
+## D-092 — recognition moves to the owner's own server (2026-12-09)
+
+**Context.** After D-091 the phone's whisper was finally being fed the right audio, and the owner tried it
+and reported: in the fast profile the same words come out **twice** (with errors), and in careful mode the
+text is a *different sentence* with a passing resemblance — «چه خبر» arrives as «چه خاما». Both are what a
+4-bit `large-v3-turbo` on four mobile cores does with a 3–12 second window of accented speech: not enough
+audio, not enough compute, not enough noise rejection. No setting on the phone fixes that. The same upload
+also exposed a second, unrelated bug: `bge-m3-q8_0.gguf` was imported as the **chat model**, llama.cpp
+aborted on it and the app disappeared.
+
+The owner's instruction was explicit: put something better, including noise reduction, on **his own
+server**, offline or online makes no difference, use ready-made tools where they exist, and build the
+small API needed to connect the app (`3.138.187.37`, root).
+
+**Decision.**
+* **A server engine, as a port.** `TranscriptionQueue` now holds `AsrEngine`, not `WhisperAsrEngine`, and
+  `RemoteAsrEngine` (`app/speech/RemoteAsr.kt`) implements `AsrEngine` over an OpenAI-compatible
+  `POST /v1/audio/transcriptions`. The queue's model requirement disappears when a server is configured;
+  the pass label, the receipt and the log all print `model @ host` so "which engine ran" is never a guess.
+* **No silent fallback.** If the server does not answer, the window fails with the server's own words and
+  the audio stays pending. Falling back to phone whisper would reproduce exactly the text the owner has
+  already stopped trusting.
+* **The server is one container**: `faster-whisper` (CTranslate2, `int8` on CPU / `float16` on CUDA),
+  high-pass + spectral noise reduction (DeepFilterNet3 when installed), level normalisation, `vad_filter`,
+  `condition_on_previous_text=False`, temperature fallback, and a conservative Persian text cleaner that
+  removes **identical consecutive sentences** (the "twice" bug) while leaving deliberate repetition alone.
+* **Ready-made over home-made**: faster-whisper, noisereduce, DeepFilterNet, FastAPI/uvicorn; only the
+  glue, the auth, the conditioning chain and the app-side client are ours.
+* **`bge-m3` class of bug fixed at the source**: import now classifies with `guessKind()`, `setActiveLlm`
+  refuses a non-LLM file, `ChatController` refuses it again before llama.cpp sees a path, and
+  `ModelManager.reclassifyMislabeled()` repairs manifests written by older builds at startup.
+* **Cleartext HTTP is allowed by manifest policy** (`network_security_config.xml`) because the server is
+  an IP; `NetworkPolicy.Purpose.SPEECH_SERVER` is the single place that says this egress is permitted, and
+  it is permitted only because the owner typed the address.
+
+**Consequence.** The phone stops being the bottleneck and stops getting warm: it uploads a few hundred
+kilobytes per window and waits. The cost is that recognition now depends on a machine being up, the audio
+leaves the phone (to a machine the owner controls), and — the honest part — **the server code is written
+and unit-tested (20 tests) but has never run on that host**, because this development sandbox can reach
+only GitHub and PyPI. `install.sh` is designed to be run once, print every decision it makes, and prove
+itself with `selftest.sh`; until that output exists, keep KI-46 open.

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -249,8 +250,8 @@ fun CaptureScreen(controller: CaptureController) {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { controller.testModel() }, enabled = !transcription.running) {
-                        Text("Test model load")
+                    Button(onClick = { controller.testServer() }, enabled = !transcription.running) {
+                        Text(if (controller.usingServer) "Test server" else "Test model load")
                     }
                     TextButton(onClick = { controller.clearProgress() }) { Text("Clear counters") }
                 }
@@ -261,6 +262,45 @@ fun CaptureScreen(controller: CaptureController) {
                     "“Test model load” only opens the file — it converts nothing. Converting is the button at " +
                         "the top of this tab; loading taking a few hundred milliseconds is normal for a small " +
                         "model, and the pass itself is what takes the time.",
+                )
+            }
+        }
+
+        // ── where recognition actually happens (D-092) ───────────────────────────
+        item {
+            SectionCard("Recognition server (recommended)") {
+                KeyValue(
+                    "Now using",
+                    if (controller.usingServer) "server · ${controller.settings.remote.host}" else "whisper on this phone",
+                )
+                OutlinedTextField(
+                    value = controller.remoteUrl,
+                    onValueChange = { controller.editRemoteUrl(it) },
+                    label = { Text("Address") },
+                    placeholder = { Text("http://1.2.3.4:8080") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = controller.remoteToken,
+                    onValueChange = { controller.editRemoteToken(it) },
+                    label = { Text("Token") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { controller.applyServer(true) }) { Text("Use the server") }
+                    OutlinedButton(onClick = { controller.applyServer(false) }) { Text("Use this phone") }
+                }
+                controller.serverStatus?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                Hint(
+                    "The server runs a full-size model with noise reduction, so it hears «چه خبر» instead of " +
+                        "«چه خاما» — and the phone only uploads one window (a few hundred KB) and waits, so it " +
+                        "stays cool. If the server cannot be reached the window stays pending and says why; it " +
+                        "never quietly falls back to the phone's whisper, because that is how wrong text got " +
+                        "trusted before.",
                 )
             }
         }

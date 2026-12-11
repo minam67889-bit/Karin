@@ -112,7 +112,10 @@ class ModelManager(
             sha256 = sha,
             sizeBytes = copied,
             importedAt = System.currentTimeMillis(),
-            kind = if (isWhisper) ModelKind.ASR.name else ModelKind.LLM.name,
+            // Not "everything that is not whisper is a chat model" (D-092): `bge-m3-q8_0.gguf` was
+            // imported as the main model, llama.cpp aborted on it, and a native abort takes the whole
+            // process with it — the app simply disappeared for the owner.
+            kind = if (isWhisper) ModelKind.ASR.name else guessKind(target.name),
             profile = if (isWhisper) whisperProfileOf(target.name) else null,
         )
         store.write(manifestName, serializer, list().filterNot { it.id == entry.id } + entry)
@@ -229,9 +232,53 @@ class ModelManager(
         if (current.activeAsr == id) setActiveAsr(null)
     }
 
-    fun setActiveLlm(id: String?) {
+    /**
+     * Makes a file the chat model — but only a chat model (D-092).
+     *
+     * llama.cpp does not return an error on an embedding GGUF, it aborts; Kotlin cannot catch that, so
+     * the guard has to be here, before the engine ever sees the path.
+     */
+    fun setActiveLlm(id: String?): Boolean {
+        if (id != null) {
+            val entry = list().firstOrNull { it.id == id }
+            if (entry != null && entry.modelKind != ModelKind.LLM) {
+                app.karin.app.diagnostic.DiagnosticLog.error(
+                    "MODEL", "refused a non-chat file as the chat model",
+                    null, "file" to entry.fileName, "kind" to entry.kind,
+                )
+                return false
+            }
+        }
         val current = prefs()
         store.write(prefsName, ModelPrefs.serializer(), current.copy(activeLlm = id))
+        return true
+    }
+
+    /**
+     * Repairs manifests written by older builds, where every `.gguf` became a chat model (D-092).
+     *
+     * Runs at startup because the damage is already on disk: the file is imported, it sits in the chat
+     * list, and the next person who taps it loses the app.
+     */
+    fun reclassifyMislabeled(): Int {
+        val all = list()
+        var fixed = 0
+        val updated = all.map { entry ->
+            if (entry.modelKind == ModelKind.LLM && guessKind(entry.fileName) == ModelKind.EMBED.name) {
+                fixed++
+                entry.copy(kind = ModelKind.EMBED.name)
+            } else {
+                entry
+            }
+        }
+        if (fixed == 0) return 0
+        store.write(manifestName, serializer, updated)
+        val embedIds = updated.filter { it.modelKind == ModelKind.EMBED }.map { it.id }.toSet()
+        if (prefs().activeLlm?.let { it in embedIds } == true) setActiveLlm(null)
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "MODEL", "reclassified embedding files that were imported as chat models", "count" to fixed,
+        )
+        return fixed
     }
 
     /**

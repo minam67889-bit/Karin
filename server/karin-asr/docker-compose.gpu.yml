@@ -1,0 +1,16 @@
+# GPU override: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build`
+#
+# Needs the NVIDIA container toolkit on the host. large-v3 in float16 is the accurate, fast combination;
+# int8 on the CPU is the accurate, slow one.
+services:
+  asr:
+    environment:
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE: float16
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

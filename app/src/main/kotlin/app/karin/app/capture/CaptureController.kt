@@ -61,6 +61,20 @@ class CaptureController(
     var settings by mutableStateOf(session.transcriptionSettings.get())
         private set
 
+    // ── recognition server (D-092) ───────────────────────────────────────────
+    /** The two fields the owner types. Kept as Compose state so typing cannot be overwritten by a refresh. */
+    var remoteUrl by mutableStateOf(session.transcriptionSettings.get().remote.url)
+        private set
+    var remoteToken by mutableStateOf(session.transcriptionSettings.get().remote.token)
+        private set
+
+    /** What the last "Test server" said, in words. Null until it has been pressed once. */
+    var serverStatus by mutableStateOf<String?>(null)
+        private set
+
+    /** True when recognition is going to the server rather than to whisper on this phone. */
+    val usingServer: Boolean get() = settings.remote.usable
+
     /** The model speech is going through, and the last thing it produced — the "is it working?" line. */
     val speechModel: String get() = session.models.activeAsr()?.fileName ?: "no speech model"
     val lastTranscript: String? get() = session.transcripts.list().firstOrNull()?.text
@@ -239,5 +253,53 @@ class CaptureController(
     fun setMinWindowMs(ms: Int) {
         session.transcriptionSettings.update { it.copy(minWindowMs = ms.coerceIn(1_000, 10_000)) }
         settings = session.transcriptionSettings.get()
+    }
+
+    // ── recognition server (D-092) ───────────────────────────────────────────
+
+    fun editRemoteUrl(value: String) { remoteUrl = value }
+
+    fun editRemoteToken(value: String) { remoteToken = value }
+
+    /**
+     * Saves the address/token and switches recognition to the server (or back to whisper).
+     *
+     * The cached engine is dropped on every change: keeping it would mean a pass that says "server" in
+     * the settings while whisper is still the thing decoding — the exact class of lie this project keeps
+     * having to remove.
+     */
+    fun applyServer(enabled: Boolean) {
+        val current = session.transcriptionSettings.get().remote
+        val next = current.copy(enabled = enabled, url = remoteUrl.trim(), token = remoteToken.trim())
+        if (enabled) {
+            val problem = next.problem()
+            if (problem != null) {
+                serverStatus = problem
+                message = problem
+                return
+            }
+        }
+        session.transcriptionSettings.update { it.copy(remote = next) }
+        session.transcription.release()
+        settings = session.transcriptionSettings.get()
+        remoteUrl = next.url
+        remoteToken = next.token
+        serverStatus = if (enabled) "server: ${next.host} · ${next.model}" else "whisper on this phone"
+        message = serverStatus
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "SPEECH", "server settings applied",
+            "enabled" to enabled, "host" to next.host, "model" to next.model, "denoise" to next.denoise,
+        )
+    }
+
+    /** `GET /health` on the server, or the model load when there is no server. Never silent. */
+    fun testServer() {
+        serverStatus = "asking ${settings.remote.host}…"
+        session.workScope.launch {
+            val verdict = session.transcription.probe()
+            serverStatus = verdict
+            transcriptionMessage = verdict
+            refresh()
+        }
     }
 }
