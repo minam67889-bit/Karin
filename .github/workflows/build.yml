@@ -240,6 +240,35 @@ jobs:
           fi
           exit $status
 
+      # A rebuilt-but-identical APK is indistinguishable from a stale one, and the only party who can
+      # tell is the person installing it. These markers are string literals from the newest code: if the
+      # release APK does not contain them, it is not this commit, whatever its name says (D-091).
+      - name: Assert the release APK contains this commit
+        if: steps.apk.outcome == 'success'
+        run: |
+          set -euo pipefail
+          REL=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          [ -n "$REL" ] || { echo "::error::no release APK"; exit 1; }
+          {
+            echo "### Release APK"
+            echo ""
+            echo '```'
+            ls -l "$REL"
+            sha256sum "$REL"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$REL"
+          status=0
+          for marker in "deviceHz" "stopping after the current window" "recordedAtEpochMs"; do
+            if unzip -p "$REL" 'classes*.dex' | grep -qF "$marker"; then
+              echo "ok marker: $marker"
+            else
+              echo "::error::the release APK does not contain \"$marker\" — it is not this commit"
+              status=1
+            fi
+          done
+          exit $status
+
       # Signing must be proved, not assumed: an unsigned "release" APK would be useless for updates
       # and would only be discovered when the next install refuses to upgrade (D-071).
       - name: Verify signing
