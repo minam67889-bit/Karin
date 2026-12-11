@@ -281,8 +281,8 @@ class RemoteAsrEngine(private val config: RemoteSpeech) : AsrEngine {
             code == 401 || code == 403 -> "the server rejected the token (HTTP $code)"
             code == 404 -> "the server has no /v1/audio/transcriptions (HTTP 404) — is this the right port and path?"
             code == 413 -> "the audio was too large for the server (HTTP 413)"
-            code in 500..599 -> "the server failed while transcribing (HTTP $code)$prefixed(detail)"
-            else -> "the server answered HTTP $code$prefixed(detail)"
+            code in 500..599 -> "the server failed while transcribing (HTTP $code)${prefixed(detail)}"
+            else -> "the server answered HTTP $code${prefixed(detail)}"
         }
     }
 
