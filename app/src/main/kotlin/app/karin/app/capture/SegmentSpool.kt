@@ -23,6 +23,13 @@ data class SegmentRecord(
     val sampleRate: Int,
     val bytes: Long,
     val createdAt: Double = 0.0,
+    /**
+     * Wall clock of [startMs] (D-091). [startMs] is milliseconds into the recording session — what the UI
+     * shows — while retention and the transcript header need a date. Comparing a session offset with
+     * `System.currentTimeMillis()` marked every segment as seven days old, so untranscribed audio was
+     * deleted on the next start, and dates rendered as 1970.
+     */
+    val recordedAtEpochMs: Long = 0,
     val transcribed: Boolean = false,
     val language: String? = null,    // per segment, null = mixed (D-062)
     /**
@@ -79,6 +86,7 @@ class SegmentSpool(
             sampleRate = sampleRate,
             bytes = bytes.size.toLong(),
             createdAt = System.currentTimeMillis().toDouble(),
+            recordedAtEpochMs = System.currentTimeMillis(),
         )
         store.write(index, serializer, list() + record)
         return record
@@ -152,7 +160,11 @@ class SegmentSpool(
         val all = list()
         var removed = 0
         val kept = all.mapNotNull { record ->
-            val expired = nowMs - record.startMs > keepMs
+            // Age from the wall clock. A record written before this field existed reports 0 and is
+            // treated as fresh rather than expired: deleting the owner's audio on upgrade is worse than
+            // keeping it one retention period too long.
+            val ageMs = if (record.recordedAtEpochMs > 0) nowMs - record.recordedAtEpochMs else 0L
+            val expired = ageMs > keepMs
             when {
                 record.transcribed -> {
                     File(audioDir, "${record.id}.pcm").delete()

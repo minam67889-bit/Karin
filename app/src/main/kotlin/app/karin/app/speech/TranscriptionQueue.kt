@@ -290,6 +290,7 @@ class TranscriptionQueue(
                             startMs = window.startMs,
                             endMs = window.endMs,
                             createdAt = System.currentTimeMillis(),
+                            recordedAtEpochMs = window.recordedAtEpochMs,
                         ),
                     )
                     // Every segment in the window is now text; the audio can go with it.

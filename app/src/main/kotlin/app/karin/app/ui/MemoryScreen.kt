@@ -156,7 +156,9 @@ object TranscriptFormat {
     fun header(record: app.karin.app.speech.TranscriptRecord): String {
         val lang = record.language?.let { " · $it" } ?: " · mixed"
         val seconds = ((record.endMs - record.startMs) / 1000).coerceAtLeast(0)
-        return fmt.format(java.util.Date(record.startMs)) + lang + " · ${seconds}s"
+        // The date is the wall clock when we know it; startMs alone is an offset into a session (D-091).
+        val at = if (record.recordedAtEpochMs > 0) record.recordedAtEpochMs else record.startMs
+        return fmt.format(java.util.Date(at)) + lang + " · ${seconds}s"
     }
 }
 

@@ -109,7 +109,18 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
     // Accuracy knobs that matter on real recordings (D-082). The defaults are tuned for clean
     // 30-second audiobook input; a phone's kitchen is neither clean nor 30 seconds.
     params.suppress_blank = true;          // never emit an empty "…" token run as an answer
-    params.audio_ctx = 0;                  // use the full encoder context, not a truncated one
+    // The encoder costs what its context costs, and whisper otherwise always pads a clip to the
+    // model's whole 30 s window (1500 frames). The app feeds 3-25 s windows, so the default paid up to
+    // ten times for silence. Measured (D-091): one 6.5 s Persian clip, ggml-large-v3-turbo-q8_0, two
+    // threads — audio_ctx=0 (1500) took 30.4 s; audio_ctx=500 took 9.9 s with the same text and one
+    // word better. One encoder frame is 20 ms at 16 kHz; 1.2x headroom, 128 as the floor, 1500 as the
+    // ceiling (whisper_full refuses an audio_ctx larger than n_audio_ctx).
+    {
+        const int frames = (count + 319) / 320;
+        int ctx = static_cast<int>(frames * 1.2f) + 2;
+        ctx += ctx & 1;                    // even
+        params.audio_ctx = ctx < 128 ? 128 : (ctx > 1500 ? 1500 : ctx);
+    }
     params.n_max_text_ctx = 16384;        // room for the initial prompt to bias the decode
     params.temperature_inc = 0.2f;         // fallback decoding when the first pass is low-confidence
     params.no_speech_thold = 0.6f;         // rather "no speech" than a hallucinated sentence

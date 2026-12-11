@@ -23,9 +23,12 @@ data class TranscriptionSettings(
     val autoTranscribe: Boolean = true,
     /** "auto" | "fa" | "en" — passed to whisper as-is. */
     val language: String = "auto",
-    val initialPrompt: String =
-        "این یک ضبط شخصی است. گفتگو ممکن است فارسی یا انگلیسی باشد. " +
-            "This is a personal recording; the conversation may switch between Persian and English.",
+    /**
+     * Empty by default (D-091). The old bilingual prompt made whisper *repeat the sentence* on two of six
+     * measured clips — the prompt is decoded context, not an instruction. An empty prompt is neutral; a
+     * single-language one is fine; a two-language mix is not.
+     */
+    val initialPrompt: String = "",
     /** Windows shorter than this are merged with their neighbours before whisper sees them. */
     val minWindowMs: Int = 3_000,
     /**

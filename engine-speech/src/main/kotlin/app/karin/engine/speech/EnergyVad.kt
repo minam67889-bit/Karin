@@ -37,7 +37,12 @@ public data class VadResult(val levelDb: Double, val inSpeech: Boolean, val even
 public class EnergyVad(
     public val sampleRate: Int = 16_000,
     public val frameMs: Int = 30,
-    private val absoluteThresholdDb: Double = -38.0,
+    /**
+     * −45 dBFS, not −38 (D-091). A measured FLEURS Persian clip that people transcribe correctly peaks at
+     * −42 dBFS; at −38 it counted as silence, so a soft-spoken sentence never became a segment and the app
+     * showed "nothing waiting". The relative floor (+9 dB over the room) still keeps a noisy room quiet.
+     */
+    public val absoluteThresholdDb: Double = -45.0,
     private val marginDb: Double = 9.0,
     private val hangoverMs: Long = 600,
     private val maxSegmentMs: Long = 60_000,

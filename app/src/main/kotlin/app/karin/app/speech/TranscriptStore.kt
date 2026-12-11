@@ -24,6 +24,8 @@ data class TranscriptRecord(
     val startMs: Long,
     val endMs: Long,
     val createdAt: Long,
+    /** Wall clock of [startMs] (D-091); 0 for transcripts written before the field existed. */
+    val recordedAtEpochMs: Long = 0,
     val edited: Boolean = false,
 )
 

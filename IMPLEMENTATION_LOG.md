@@ -491,3 +491,14 @@ not be installed until the secret holds the real keystore.
 | States | working / done / stopped / failed / idle, plus `window N of M` and elapsed seconds. | Compile. |
 | Receipt | `TranscriptionRun` persisted per pass, shown as "Last run … converted … failed … parked … duration". | Compile. |
 | Per-segment status | converted / waiting / waiting after a failed try / parked / audio expired, on every row. | Compile. |
+
+## M1.31 — Applying the ASR fixes (rate, encoder context, clocks)
+
+| Slice | What changed | Evidence |
+|---|---|---|
+| Sample rate | `AudioRate.kt` added; `PcmCapture` follows `recorder.sampleRate`, resamples to 16 kHz, checks samples against timestamps, logs `requestedHz`/`deviceHz`. | `AudioRateTest` (4 tests) + compile. |
+| Encoder | `whisper_jni.cpp` derives `audio_ctx` from the clip length. | `native-headers` job (JNI syntax check against pinned whisper headers). |
+| Prompt | `initialPrompt` is empty by default; the bilingual default caused repeated sentences. | Compile. |
+| Clocks | `recordedAtEpochMs` on segments and transcripts; retention and the Memory header use it. | Compile. |
+| VAD | Absolute threshold −45 dBFS (was −38). | `EnergyVadTest` still green. |
+| Provenance | The contributed report and its apply notes live in `docs/asr/` so the measurements are not lost. | Docs check. |

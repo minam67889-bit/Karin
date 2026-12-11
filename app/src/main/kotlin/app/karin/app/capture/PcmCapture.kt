@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
+import app.karin.app.diagnostic.DiagnosticLog
 import app.karin.engine.speech.BoundaryReason
 import app.karin.engine.speech.EnergyVad
 import app.karin.engine.speech.VadEvent
@@ -41,7 +42,22 @@ class PcmCapture(
             ?: return@withContext Result.failure(IllegalStateException("microphone unavailable (busy or missing)"))
         record = recorder
 
-        val frame = ShortArray(vad.frameSamples)
+        // The device decides the rate, not the request: several OEMs answer a 16 kHz request with
+        // 48 kHz anyway (D-091). Everything below — the VAD frame size, the resampling, and the rate
+        // written next to the segment — follows what actually arrived. The old code wrote
+        // `vad.sampleRate` unconditionally, which turned every utterance into one-third-speed audio and
+        // made a good model produce a confident, entirely different sentence.
+        val deviceRate = recorder.sampleRate.takeIf { it > 0 } ?: vad.sampleRate
+        val frameSamples = (deviceRate * vad.frameMs / 1000).coerceAtLeast(vad.frameSamples)
+        DiagnosticLog.event(
+            "AUDIO", "recorder opened",
+            "requestedHz" to vad.sampleRate,
+            "deviceHz" to deviceRate,
+            "resampled" to (deviceRate != AudioRate.WHISPER_RATE),
+            "frameSamples" to frameSamples,
+        )
+
+        val frame = ShortArray(frameSamples)
         var openStartMs = 0L
         var openPeakDb = -90.0
         var buffer: MutableList<ShortArray>? = null
@@ -54,15 +70,29 @@ class PcmCapture(
             val collected = buffer ?: return false
             buffer = null
             if (endMs - startMs < MIN_SPEECH_MS) return false
-            val pcm = flatten(collected)
-            if (pcm.isEmpty()) return false
+            val raw = flatten(collected)
+            if (raw.isEmpty()) return false
+            // A segment whose sample count disagrees with its own timestamps is a recorder bug, not a
+            // quiet room: say so in the log instead of handing whisper audio that lies about its rate.
+            if (!AudioRate.looksConsistent(raw.size, deviceRate, endMs - startMs)) {
+                DiagnosticLog.error(
+                    "AUDIO", "segment audio and its timestamps disagree", null,
+                    "samples" to raw.size,
+                    "deviceHz" to deviceRate,
+                    "measuredMs" to AudioRate.durationMs(raw.size, deviceRate),
+                    "declaredMs" to (endMs - startMs),
+                    "reason" to reason.name,
+                )
+            }
+            // whisper has no resampler of its own; bring the audio to 16 kHz once, here.
+            val pcm = AudioRate.toWhisperRate(raw, deviceRate)
             val record = spool.save(
                 pcm = pcm,
                 startMs = startMs,
                 endMs = endMs,
                 reason = reason.name,
                 peakDb = peakDb,
-                sampleRate = vad.sampleRate,
+                sampleRate = AudioRate.WHISPER_RATE,
             )
             saved++
             onSegment(record)
@@ -75,7 +105,10 @@ class PcmCapture(
                 val read = recorder.read(frame, 0, frame.size)
                 if (read <= 0) continue
                 lastAtMs = SystemClock.elapsedRealtime() - startedAt
-                val result = vad.accept(frame, lastAtMs)
+                // A short read (or a device rate larger than the buffer) must not feed the VAD a frame
+                // padded with silence, which would drag the level down and lose speech.
+                val chunk = if (read == frame.size) frame else frame.copyOf(read)
+                val result = vad.accept(chunk, lastAtMs)
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastLevelPush > LEVEL_PUSH_MS) {
@@ -145,7 +178,9 @@ class PcmCapture(
             AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(format)
-                .setBufferSizeInBytes(maxOf(minBuffer * 2, vad.frameSamples * 2 * 8))
+                // Room for several frames: a device that answers with 48 kHz needs three times the samples
+                // per frame, and a buffer sized for 16 kHz would return partial reads all day.
+                .setBufferSizeInBytes(maxOf(minBuffer * 2, vad.frameSamples * 2 * 8, 48_000 * 2))
                 .build()
                 .takeIf { it.state == AudioRecord.STATE_INITIALIZED }
         }.getOrNull()

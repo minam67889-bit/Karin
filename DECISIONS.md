@@ -731,3 +731,42 @@ disabled while work was in flight, so "stop and resume" was theoretical.
 * **Per-segment truth**: every row in the list now says `converted · fa`, `waiting`, `waiting · 1 failed
   try`, `parked after 3 failed tries`, or `audio expired`. The question "what was processed?" is answerable
   row by row instead of from a total.
+
+## D-091 — The audio was three times too slow: sample rate, encoder context, and two clock bugs
+
+**Where this came from.** A contributed investigation (`docs/asr/asr-fix-report.md`, patches applied as a
+whole) reproduced the owner's complaint in a sandbox with the owner's own `ggml-large-v3-turbo-q8_0` model
+and found the cause was **not** the model:
+
+* `PcmCapture` asked `AudioRecord` for 16 kHz and then wrote `sampleRate = vad.sampleRate` — the rate it
+  *wanted*, not the rate it got. Devices that answer a 16 kHz request with 48 kHz (Huawei among them) wrote
+  three seconds of samples per second of speech. whisper does not turn one-third-speed audio into bad
+  text; it turns it into a **confident different sentence**: the reference Persian sentence became
+  `PYM JBZ` in the sandbox, and came back verbatim after resampling.
+* `params.audio_ctx = 0` made whisper pad every clip to the full 30 s encoder window (1500 frames), so a
+  3–25 s window paid up to ten times for silence: **30.4 s → 9.9 s** for one 6.5 s Persian clip, with equal
+  or better text.
+* The default **bilingual initial prompt made whisper repeat the sentence** on 2 of 6 measured clips — the
+  prompt is decoded context, not an instruction.
+* **Two clocks**: `startMs` was an offset into the recording session, but retention compared it with
+  `System.currentTimeMillis()`, so every untranscribed segment looked seven days old and was **deleted at
+  the next start**; and the Memory header formatted the same offset as a date, which is why transcripts
+  showed 1970.
+
+**Decision.** Apply all of it:
+* `AudioRate` (new): `toWhisperRate()` decimates integer ratios (average, a crude but real low-pass) and
+  interpolates everything else; `looksConsistent()` makes a rate/timestamp mismatch a logged error instead
+  of nonsense text.
+* `PcmCapture` uses `recorder.sampleRate`, sizes the VAD frame from it, resamples once on the way in, and
+  writes `AudioRate.WHISPER_RATE` next to the segment. It logs `AUDIO recorder opened … deviceHz=…`.
+* `whisper_jni.cpp` computes `audio_ctx` from the clip length (1.2× frames, floor 128, ceiling 1500).
+* `initialPrompt` defaults to **empty**; the bilingual default is gone.
+* `SegmentRecord.recordedAtEpochMs` / `TranscriptRecord.recordedAtEpochMs` carry the wall clock; retention
+  ages by it, the Memory header prints it, and records from before the field exist are treated as fresh
+  rather than expired (deleting someone's audio on an upgrade is worse than keeping it one period too long).
+* VAD absolute threshold −45 dBFS instead of −38: a measured, correctly-transcribed Persian clip peaks at
+  −42, and at −38 it counted as silence, which is the other way "nothing to convert" happened.
+
+**Consequence.** Four different symptoms — wrong text, heat, "audio disappeared", "1970" — had four
+different causes, and none of them was the model. The engine decision (whisper vs streaming vs cloud) stays
+open; this makes whisper *correct* first.

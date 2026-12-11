@@ -24,6 +24,8 @@ class SegmentCoalescer(private val spool: SegmentSpool) {
         val endMs: Long,
         val sampleRate: Int,
         val pcm: ShortArray,
+        /** Wall clock of the first segment, so the transcript can print a date (D-091). */
+        val recordedAtEpochMs: Long = 0,
     ) {
         val durationMs: Long get() = endMs - startMs
         val key: String get() = ids.firstOrNull() ?: "window"
@@ -109,6 +111,7 @@ class SegmentCoalescer(private val spool: SegmentSpool) {
             endMs = group.last().endMs,
             sampleRate = rate,
             pcm = merged,
+            recordedAtEpochMs = group.first().recordedAtEpochMs,
         )
     }
 }
