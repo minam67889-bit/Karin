@@ -24,7 +24,17 @@ import kotlinx.coroutines.withContext
 class ChatController(
     private val session: AppSession,
     private val scope: CoroutineScope,
+    /** Runs the tools the cloud model asks for — on this phone, never anywhere else (D-100). */
+    private val toolRunner: CloudToolRunner? = null,
 ) {
+
+    companion object {
+        /**
+         * How many times the model may ask for a tool in one answer. Three is enough for "list the chats, read
+         * the one I meant, then answer"; more than that is a model wandering, and every round is a round trip.
+         */
+        const val MAX_TOOL_ROUNDS = 3
+    }
     /** Only chat models here; whisper files live in the same directory but are not promptable. */
     var models by mutableStateOf(session.models.byKind(app.karin.app.model.ModelKind.LLM)); private set
 
@@ -43,6 +53,25 @@ class ChatController(
 
     /** True when answers come from the server instead of the phone. */
     val usingCloud: Boolean get() = session.cloudChat.get().usable
+
+    /**
+     * The owner's answer to "may the assistant use tools?" (D-100). Off until switched on, and shown next to the
+     * cloud settings because that is where the decision is made: with the phone's model, tools are a local
+     * matter; with a server model, the server is asking.
+     */
+    var toolsAllowed by mutableStateOf(session.cloudChat.get().tools)
+        private set
+
+    fun setToolsAllowed(allowed: Boolean) {
+        session.cloudChat.update { it.copy(tools = allowed) }
+        toolsAllowed = allowed
+        app.karin.app.diagnostic.DiagnosticLog.event("CHAT", "cloud tool access changed", "allowed" to allowed)
+        status = if (allowed) {
+            "tools on: the assistant may read a Telegram chat or search memory — on this phone, logged each time"
+        } else {
+            "tools off: the assistant can only use what is already in the prompt"
+        }
+    }
 
     /** Labels of the records the last answer was built from (D-073). Empty means unsourced. */
     var sources by mutableStateOf<List<String>>(emptyList()); private set
@@ -123,6 +152,89 @@ class ChatController(
         )
     }
 
+    /**
+     * The answer, with tools (D-100).
+     *
+     * The model may ask the phone to read a chat or search memory; the phone runs it locally, hands back the text
+     * and asks again. Bounded by [MAX_TOOL_ROUNDS], and the last round is asked for prose with no tools at all, so
+     * a model that keeps requesting tools still produces an answer instead of an apology.
+     */
+    private suspend fun answerWithTools(
+        conversation: Conversation,
+        question: String,
+        pinned: List<ContextHit>,
+        maxTokens: Int,
+    ): String {
+        val runner = toolRunner ?: return ""
+        val request = session.chatEngine.cloudRequest(
+            conversation = conversation,
+            userText = question,
+            coreCards = session.cards.coreCards(),
+            pinned = pinned,
+            maxTokens = maxTokens,
+        )
+        var extra = emptyList<kotlinx.serialization.json.JsonObject>()
+        var user: String? = question
+        var last = ""
+        repeat(MAX_TOOL_ROUNDS) {
+            val turn = session.chatEngine.cloudComplete(
+                request = request,
+                tools = CloudTools.schemas(),
+                userOverride = user,
+                extraMessages = extra,
+            )
+            last = turn.text
+            if (turn.toolCalls.isEmpty()) return turn.text
+            val assistant = kotlinx.serialization.json.buildJsonObject {
+                put("role", "assistant")
+                put("content", turn.text)
+                put(
+                    "tool_calls",
+                    kotlinx.serialization.json.buildJsonArray {
+                        turn.toolCalls.forEach { call ->
+                            add(
+                                kotlinx.serialization.json.buildJsonObject {
+                                    put("id", call.id)
+                                    put("type", "function")
+                                    put(
+                                        "function",
+                                        kotlinx.serialization.json.buildJsonObject {
+                                            put("name", call.name)
+                                            put("arguments", call.arguments)
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            val results = turn.toolCalls.map { call ->
+                status = "tool: ${call.name}"
+                app.karin.app.diagnostic.DiagnosticLog.event(
+                    "CHAT", "tool requested by the model",
+                    "name" to call.name, "args" to call.arguments.take(120),
+                )
+                val output = runner.run(call.name, call.arguments)
+                kotlinx.serialization.json.buildJsonObject {
+                    put("role", "tool")
+                    put("tool_call_id", call.id)
+                    put("name", call.name)
+                    put("content", output)
+                }
+            }
+            extra = extra + assistant + results
+            // The tool's answer is the last message; the worker accepts that, and the model now has the content
+            // it asked for.
+            user = ""
+            status = "reading what the tool found…"
+        }
+        // Out of rounds: ask for prose, with no tools offered, so the owner gets an answer either way.
+        return runCatching {
+            session.chatEngine.cloudComplete(request, null, "", extra).text
+        }.getOrDefault(last)
+    }
+
     /** Used by the Telegram tab: a written question, plus context the owner pointed at. */
     fun askNow(question: String, pinned: List<ContextHit> = emptyList()) {
         draft = question
@@ -187,6 +299,34 @@ class ChatController(
                 loadedModelId = local.id
                 status = null
             }
+            // With tools on, the answer may need several rounds before a single word is worth streaming; that
+            // path is deliberately not the streaming one (D-100).
+            if (useCloud && cloud.tools && toolRunner != null) {
+                status = "asking ${cloud.model} with tools…"
+                val answer = runCatching { answerWithTools(
+                    updated.copy(messages = updated.messages.dropLast(1)), text.trim(), pinned, cloud.maxTokens,
+                ) }
+                    .getOrElse { failure ->
+                        busy = false; status = null
+                        app.karin.app.diagnostic.DiagnosticLog.error("CHAT", "tool answer failed", failure)
+                        error = "cloud tools: ${failure.message}"
+                        return@launch
+                    }
+                if (answer.isNotBlank()) {
+                    val assistant = StoredMessage(
+                        id = Ulid.at(System.currentTimeMillis()), role = "assistant",
+                        text = answer, atMs = System.currentTimeMillis(),
+                    )
+                    val withAnswer = updated.copy(
+                        messages = updated.messages + assistant,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    session.chats.save(withAnswer); current = withAnswer; streamingText = answer; refresh()
+                }
+                busy = false; status = null
+                return@launch
+            }
+
             val started = System.currentTimeMillis()
             var completionTokens = 0
             val buffer = StringBuilder()

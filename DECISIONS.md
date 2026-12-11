@@ -1037,3 +1037,41 @@ milestone rather than something to claim now.
 **Security.** The worker source contains a shared API key (`KARIN_KEY_DEFAULT`). The patched copy lives at
 `server/karin-worker.patched.js` and is **git-ignored**; the key must never enter this repository, and it should
 be rotated once, because the file has travelled through chat uploads.
+
+## D-100 — the cloud model gets tools, and the owner holds the switch (2026-12-11)
+
+**Context.** The owner corrected the record: *he* had not said the cloud model must not use tools — I had, in
+D-099's framing. He now grants it explicitly: his private API, his worker, his data, and reading his own Telegram
+is a core use case, not a sensitive one. The only thing he asked for is a switch, so permission is a decision he
+makes rather than a hard-coded assumption.
+
+**Decisions.**
+
+* **The switch is the consent gate, and it is off until he says yes.** `CloudChat.tools`, a `Switch` in the cloud
+  panel labelled "The assistant may use tools", with a sentence under it saying exactly what that means. It is
+  stored with the rest of the cloud settings, encrypted; changing it writes a log line.
+* **The phone executes, the worker forwards.** `CloudTools` defines three tools in code —
+  `telegram_list_chats`, `telegram_read_chat`, `memory_search`. The worker only carries schemas out and calls
+  back; it has no route to Telegram and never sees a chat id. `CloudToolRunner` validates arguments (JSON string
+  from the model → typed map), clamps `limit` to 1–40, cuts results at 4 000 characters, and refuses any name not
+  in the list.
+* **Tool rounds are not streamed.** A tool request has to be complete before anything can run, so those rounds
+  use the worker's non-streaming path; the answer appears when the round finishes, and the status line says
+  `tool: telegram_read_chat` while it does. Three rounds maximum, after which the model is asked for prose with
+  no tools at all — so a confused model still produces an answer rather than an apology.
+* **Reading a chat the phone has never fetched is allowed, once.** `TelegramToolPort` reads stored messages, and
+  if there are none it makes the same `getChatHistory` call the owner's own "Fetch newest" button makes (bounded
+  to 50, flood-wait behaviour intact, one log line). It cannot send, delete, react, or reach a chat the account
+  does not have.
+* **The worker needed one more fix to make this possible.** `karinMessages` used to reject a request whose last
+  message was not `user` — which is exactly what a tool round looks like. It now accepts a trailing `tool` turn.
+  Verified with `node` on the three extracted functions: schemas forwarded, `role:"tool"` preserved, a tool-only
+  round accepted, and no `tools` field leaking into a plain round.
+
+**Consequence.** "Read my messages with Ali" now has a path: list chats → read that chat → answer, executed on the
+phone. **Unverified on the device** — the loop and the worker half are tested offline only (KI-62). If Cloudflare's
+llama does not honour `tools`, the model simply answers without calling one, and the log says `tools 0`.
+
+**Security posture, unchanged where it matters.** The model can *ask*; the phone decides what exists to ask for;
+every call is logged with its argument; nothing is executable, writable or sendable. The tool list is compiled in,
+never fetched.

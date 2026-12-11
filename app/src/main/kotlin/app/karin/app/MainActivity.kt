@@ -94,9 +94,20 @@ private enum class Tab(val label: String, val glyph: String) {
 private fun AppShell(graph: AppGraph, session: AppSession) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.CHAT) }
-    val chat = remember(session) { ChatController(session, scope) }
-    val cards = remember(session) { CardsController(session, scope) }
     val appContext = LocalContext.current.applicationContext
+    // One TDLib client for the whole process: the assistant's read-only tool and the Telegram tab must never
+    // open two clients on the same database (D-086, D-100).
+    val telegramEngine = remember(session) {
+        app.karin.app.telegram.TelegramHost.engine(session.telegram, appContext.filesDir)
+    }
+    val toolRunner = remember(session) {
+        app.karin.app.chat.CloudToolRunner(
+            telegram = app.karin.app.telegram.TelegramToolPort(session.telegram, telegramEngine),
+            search = { query -> session.retriever.retrieve(query, limit = 6) },
+        )
+    }
+    val chat = remember(session) { ChatController(session, scope, toolRunner) }
+    val cards = remember(session) { CardsController(session, scope) }
     val capture = remember(session) { CaptureController(appContext, session, scope) }
     // The only bridge between two tabs (D-095): a question written by the Telegram screen arrives in the
     // chat tab already asked, with the tapped message pinned as context. No shared mutable session state.

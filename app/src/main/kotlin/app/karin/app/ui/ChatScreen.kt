@@ -21,6 +21,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -132,6 +133,27 @@ fun ChatScreen(controller: ChatController) {
                     OutlinedButton(onClick = { controller.applyCloud(false) }) { Text("Use this phone") }
                 }
                 TextButton(onClick = { controller.testCloud() }) { Text("Test cloud") }
+                // The consent switch (D-100). Off by default; the model cannot ask this phone for anything
+                // until it is on, and the sentence under it says exactly what "on" means.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = controller.toolsAllowed, onCheckedChange = { controller.setToolsAllowed(it) })
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(
+                            if (controller.toolsAllowed) "The assistant may use tools" else "The assistant may not use tools",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Hint(
+                            if (controller.toolsAllowed)
+                                "It can ask this phone to list your Telegram chats, read the newest messages of " +
+                                    "one chat, or search your memory. The data stays here — only the text a tool " +
+                                    "returns is sent back as part of the answer, and every call is written to the log."
+                            else
+                                "Turn this on to let the assistant read a Telegram chat or search your memory when " +
+                                    "you ask about something that is not already in the prompt. Nothing is shared " +
+                                    "until you do.",
+                        )
+                    }
+                }
                 controller.cloudStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Hint(
                     "Your question, the retrieved context and the recent history go to your worker, and the " +

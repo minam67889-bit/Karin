@@ -106,6 +106,38 @@ class ChatEngine(
         remote.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
     }
 
+    /**
+     * The request a tool round needs, built by the same code the streaming path uses, so a round trip cannot
+     * quietly change what the model is told (D-100).
+     */
+    suspend fun cloudRequest(
+        conversation: Conversation,
+        userText: String,
+        coreCards: List<Card>,
+        pinned: List<ContextHit>,
+        maxTokens: Int = 700,
+    ): PromptRequest = buildRequest(
+        conversation = conversation,
+        userText = userText,
+        coreCards = coreCards,
+        budgetChars = CLOUD_BUDGET_CHARS,
+        template = ChatTemplate.CHATML,
+        maxTokens = maxTokens,
+        onDevice = false,
+        pinned = pinned,
+    )
+
+    /** One non-streaming round: prose, or a request for tools the phone must run. */
+    suspend fun cloudComplete(
+        request: PromptRequest,
+        tools: kotlinx.serialization.json.JsonArray?,
+        userOverride: String?,
+        extraMessages: List<kotlinx.serialization.json.JsonObject>,
+    ): CloudTurn {
+        val remote = cloud ?: error("no cloud model is configured in this build")
+        return remote.complete(request, tools, userOverride, extraMessages)
+    }
+
     /** One place that decides what the model is told; both engines go through it. */
     private suspend fun buildRequest(
         conversation: Conversation,

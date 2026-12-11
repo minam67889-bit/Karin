@@ -61,6 +61,14 @@ data class CloudChat(
     val temperature: Double? = null,
     val maxTokens: Int = 700,
     val timeoutSec: Int = 150,
+    /**
+     * May the assistant use tools on this phone (D-100)?
+     *
+     * Off until the owner says yes: the model on the other side of the network can then ask the *phone* to read
+     * a chat or search memory. Nothing leaves the device except the text the tool returns, and every call is
+     * written to the diagnostic log — but it is still a decision about privacy, so it is a switch, not a default.
+     */
+    val tools: Boolean = false,
 ) {
     val base: String get() = url.trim().trimEnd('/')
 
@@ -103,6 +111,12 @@ data class CloudHealth(
     val defaultModel: String? = null,
     val models: List<String> = emptyList(),
 )
+
+/** One request from the model to run something on this phone. */
+data class CloudToolCall(val id: String, val name: String, val arguments: String)
+
+/** A non-streaming answer that may be a tool request instead of prose. */
+data class CloudTurn(val text: String, val toolCalls: List<CloudToolCall>, val finishReason: String)
 
 class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
 
@@ -184,6 +198,73 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
         }
     }
 
+    /**
+     * One non-streaming round that may ask for tools (D-100).
+     *
+     * Streaming is deliberately not used for these rounds: a tool request has to be read completely before
+     * anything can be executed, and half a JSON argument is worse than none. The final answer is still streamed
+     * by [stream] when no tools are in play.
+     */
+    suspend fun complete(
+        request: PromptRequest,
+        tools: JsonArray? = null,
+        userOverride: String? = null,
+        extraMessages: List<kotlinx.serialization.json.JsonObject> = emptyList(),
+    ): CloudTurn = withContext(Dispatchers.IO) {
+        val config = settings()
+        config.problem()?.let { throw IllegalStateException(it) }
+        val body = buildBody(config, request, tools, userOverride, extraMessages)
+        val started = System.currentTimeMillis()
+        val connection = open(config, CloudChat.CHAT_PATH)
+        val text: String
+        try {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            val code = connection.responseCode
+            text = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException(describe(code, text))
+        } finally {
+            runCatching { connection.disconnect() }
+        }
+        val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: throw IllegalStateException("the worker answered with something that is not JSON")
+        val calls = parseToolCalls(root)
+        val answer = (root["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        val finish = (root["finish_reason"] as? JsonPrimitive)?.content ?: if (calls.isEmpty()) "stop" else "tool_calls"
+        DiagnosticLog.event(
+            "CHAT", "cloud round finished",
+            "host" to config.host, "model" to config.model, "tools" to calls.size,
+            "chars" to answer.length, "ms" to (System.currentTimeMillis() - started),
+        )
+        CloudTurn(answer, calls, finish)
+    }
+
+    private fun parseToolCalls(root: JsonObject): List<CloudToolCall> {
+        val raw = (root["tool_calls"] as? JsonArray)
+            ?: ((root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)
+                ?.let { it["message"] as? JsonObject }
+                ?.let { it["tool_calls"] as? JsonArray }
+        if (raw == null) return emptyList()
+        return raw.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val function = obj["function"] as? JsonObject ?: return@mapNotNull null
+            val name = (function["name"] as? JsonPrimitive)?.content?.trim().orEmpty()
+            if (name.isBlank()) return@mapNotNull null
+            // Arguments arrive as a JSON *string* in OpenAI's shape, and as an object from some providers.
+            val arguments = when (val args = function["arguments"]) {
+                is JsonPrimitive -> args.content
+                is JsonObject -> args.toString()
+                else -> "{}"
+            }
+            CloudToolCall(
+                id = (obj["id"] as? JsonPrimitive)?.content?.ifBlank { null } ?: "call-$name",
+                name = name,
+                arguments = arguments,
+            )
+        }
+    }
+
     /** `GET /karin/health` — the app's proof that the address, the key and the models are right. */
     suspend fun health(): CloudHealth = withContext(Dispatchers.IO) {
         val config = settings()
@@ -224,7 +305,27 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
 
     // ── wire format ──────────────────────────────────────────────────────────
 
-    private fun buildBody(config: CloudChat, request: PromptRequest): String {
+    private fun buildBody(
+        config: CloudChat,
+        request: PromptRequest,
+        tools: JsonArray? = null,
+        userOverride: String? = null,
+        extraMessages: List<kotlinx.serialization.json.JsonObject> = emptyList(),
+    ): String {
+        // Built before the object: a builder lambda cannot read the value it is producing.
+        val historyEntries = ArrayList<kotlinx.serialization.json.JsonObject>()
+        request.history.forEach { turn ->
+            historyEntries.add(
+                buildJsonObject {
+                    put("role", if (turn.role == app.karin.domain.port.Turn.Role.USER) "user" else "assistant")
+                    put("text", turn.text)
+                },
+            )
+        }
+        // Extra turns are tool rounds: assistant tool_calls followed by the tool's own answer. They come after
+        // the history and, on a later round, replace the user text entirely (D-100).
+        historyEntries.addAll(extraMessages)
+
         val json = buildJsonObject {
             put("model", config.model)
             put("system", request.system)
@@ -243,24 +344,15 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
                     },
                 )
             }
-            if (request.history.isNotEmpty()) {
-                put(
-                    "history",
-                    buildJsonArray {
-                        request.history.forEach { turn ->
-                            add(
-                                buildJsonObject {
-                                    put("role", if (turn.role == app.karin.domain.port.Turn.Role.USER) "user" else "assistant")
-                                    put("text", turn.text)
-                                },
-                            )
-                        }
-                    },
-                )
+            if (historyEntries.isNotEmpty()) {
+                put("history", buildJsonArray { historyEntries.forEach { add(it) } })
             }
-            put("user", request.user)
+            val user = userOverride ?: request.user
+            if (user.isNotBlank()) put("user", user)
             put("max_tokens", config.maxTokens.coerceAtLeast(64))
-            put("stream", config.stream)
+            put("stream", false)
+            if (tools != null) put("tools", tools)
+            if (tools != null) put("tool_choice", "auto")
             config.temperature?.let { put("temperature", it) }
         }
         return json.toString()

@@ -640,3 +640,28 @@ tests from D-093.
   recent chats (or the owner's selection).
 * **Worker (`server/karin-worker.patched.js`, git-ignored):** tools/`tool_choice` forwarded, `tool` and
   assistant-`tool_calls` history preserved, `tool_calls` and `finish_reason` returned in the JSON reply.
+
+### M1.39 — tools for the cloud model, with the owner's switch (2026-12-11)
+
+* **`CloudChat.tools`** (consent), `CloudToolCall`, `CloudTurn`, `CloudLlmEngine.complete()` (non-streaming round
+  that returns tool calls), `buildBody` with `tools`/`tool_choice` and appended tool turns.
+* **`CloudTools`** (new): three JSON-schema tools, `parseArguments`, `clampLimit`, `bound`, and
+  `CloudToolRunner` with a `TelegramReadPort` seam so it is testable without a phone.
+* **`TelegramToolPort`** (new): title/id matching, stored-message reads, one bounded fetch when the chat was never
+  opened.
+* **`ChatController`**: `toolsAllowed`, `setToolsAllowed`, `answerWithTools` (≤3 rounds, then prose),
+  `MAX_TOOL_ROUNDS`; the tool path bypasses streaming by design.
+* **`ChatEngine`**: `cloudRequest` + `cloudComplete` so a tool round uses the same prompt construction as a
+  streaming answer.
+* **UI:** the switch and its consequence, in the cloud panel.
+* **Worker:** tools/`tool_choice` forwarded, `tool` and assistant-`tool_calls` history preserved, `tool_calls`
+  returned with `finish_reason`, and a tool-only final turn accepted; verified by extracting the functions and
+  running them under `node`.
+* **Tests:** 10 `CloudToolsTest` cases (schemas, argument parsing, clamps, bounded results, unknown tool, chat
+  read with speaker labels, unknown chat, memory search, no-Telegram message).
+
+### Fix note — an earlier claim corrected
+
+D-099 claimed tool calling was "next" while the owner's request was treated as a preference to be argued with. It
+was not a preference; it was a requirement I had mis-stated. The record is corrected here rather than silently
+rewritten: the switch exists because he asked for one, not because the capability was ever forbidden.
