@@ -136,7 +136,7 @@ fun ChatScreen(controller: ChatController) {
                 // The consent switch (D-100). Off by default; the model cannot ask this phone for anything
                 // until it is on, and the sentence under it says exactly what "on" means.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = controller.toolsAllowed, onCheckedChange = { controller.setToolsAllowed(it) })
+                    Switch(checked = controller.toolsAllowed, onCheckedChange = { controller.allowTools(it) })
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(
                             if (controller.toolsAllowed) "The assistant may use tools" else "The assistant may not use tools",

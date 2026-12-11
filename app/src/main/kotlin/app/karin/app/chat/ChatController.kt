@@ -67,7 +67,8 @@ class ChatController(
     var toolsAllowed by mutableStateOf(session.cloudChat.get().tools)
         private set
 
-    fun setToolsAllowed(allowed: Boolean) {
+    /** Named without a `set` prefix on purpose: `var toolsAllowed` already generates `setToolsAllowed`. */
+    fun allowTools(allowed: Boolean) {
         session.cloudChat.update { it.copy(tools = allowed) }
         toolsAllowed = allowed
         app.karin.app.diagnostic.DiagnosticLog.event("CHAT", "cloud tool access changed", "allowed" to allowed)
