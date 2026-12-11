@@ -481,3 +481,4 @@ not be installed until the secret holds the real keystore.
 | No silent drops | `coalesce()` reports unreadable ids; the queue parks them and counts them. Windows shorter than 0.5 s are padded with silence instead of being refused. | Unit tests + compile. |
 | Three strikes | Every window that ends without text gives its segments a strike; at 3 they are parked, excluded from the pending count, and shown with a retry button. | Compile. |
 | Faster, cooler | 12 s windows (was 25) on 4 threads (was 2), plus a Fast/Careful switch that says what it changes. | Compile. |
+| Verification | `check.yml` `48737368013` green; `[apk]` run `48737974068` green: `karin-m1-a432ab7-release.apk`, 46,097,654 B, V3 `CN="Karin Personal, O=Karin, C=IR"`. | release assets + `signing-report.txt`. |
