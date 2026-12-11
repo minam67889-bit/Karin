@@ -73,11 +73,6 @@ public object TdRequests {
         put("limit", limit)
     }.toString()
 
-    public fun getChat(chatId: Long): String = buildJsonObject {
-        put("@type", "getChat")
-        put("chat_id", chatId)
-    }.toString()
-
     /**
      * Asks TDLib to load one chat by id.
      *
@@ -85,11 +80,10 @@ public object TdRequests {
      * came from our own stored list — which is exactly what happened on the phone: 100 chats, 300 refusals in
      * the first 200 ms of a sync, zero messages (D-098). `getChat` loads it; the history request then succeeds.
      */
-    public fun getChat(chatId: Long): String =
-        buildJsonObject {
-            put("@type", "getChat")
-            put("chat_id", chatId)
-        }.toString()
+    public fun getChat(chatId: Long): String = buildJsonObject {
+        put("@type", "getChat")
+        put("chat_id", chatId)
+    }.toString()
 
     public fun getChatHistory(chatId: Long, fromMessageId: Long = 0, limit: Int = 100, offset: Int = 0): String =
         buildJsonObject {
