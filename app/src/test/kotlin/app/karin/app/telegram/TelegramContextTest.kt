@@ -58,8 +58,9 @@ class TelegramContextTest {
         val first = TelegramContext.around("کار", conversation, anchorId = 3).first().id
         val again = TelegramContext.around("کار", conversation, anchorId = 3).first().id
         assertEquals(first, again)
-        assertTrue(first.contains("42"))
-        assertTrue(first.contains("3"))
+        // tg:<chat>:<first>-<last> — the whole window, so the same anchor cannot be cited as two things.
+        assertTrue(first.startsWith("tg:42:"))
+        assertTrue(first.endsWith("-5"))
     }
 
     @Test
