@@ -42,6 +42,8 @@ class TranscriptionQueue(
     private val settings: TranscriptionSettingsStore,
     /** Optional: when an embedding model is chosen, each transcript is also vectorised. */
     private val semantic: SemanticIndex? = null,
+    /** The last pass, persisted so "it finished" survives the tab being recreated (D-090). */
+    private val runs: TranscriptionRunStore? = null,
 ) {
     private val store = InMemoryJobStore()
     private val coalescer = SegmentCoalescer(spool)
@@ -54,6 +56,14 @@ class TranscriptionQueue(
     /** Load failures since the last success, and when the next automatic attempt is allowed. */
     private var loadFailures = 0
     private var nextAttemptAtMs = 0L
+
+    /**
+     * Stop request from the owner. Volatile and checked between windows: a native whisper decode is not
+     * interruptible, so the honest promise is "stops after the window in flight" — at 12 s of audio that
+     * is seconds, not minutes, and the UI says exactly that (D-090).
+     */
+    @Volatile
+    private var stopRequested = false
 
     private val _state = MutableStateFlow(Progress())
     val state: StateFlow<Progress> = _state.asStateFlow()
@@ -79,9 +89,35 @@ class TranscriptionQueue(
         val loadFailures: Int = 0,
         /** Segments parked after repeated failures; they need the owner's "retry" to come back (D-089). */
         val parked: Int = 0,
+        /** Which window of the pass is being decoded, and how many the pass will attempt (D-090). */
+        val windowIndex: Int = 0,
+        val passStartedAtMs: Long = 0,
+        val passFinishedAtMs: Long = 0,
+        /** True when the owner pressed stop: the difference between "finished" and "I cancelled it". */
+        val stoppedByOwner: Boolean = false,
     )
 
     fun pendingCount(): Int = spool.pendingTranscription().size
+
+    /** The verdict of the previous pass, from disk; null when nothing has ever run. */
+    fun lastRun(): TranscriptionRun? = runs?.last()
+
+    /**
+     * Asks the running pass to stop after the window in flight. Safe to call when nothing is running:
+     * the next pass clears the flag on entry.
+     */
+    fun requestStop() {
+        if (_state.value.running) {
+            stopRequested = true
+            _state.update { it.copy(message = "stopping after the current window…") }
+            DiagnosticLog.event("SPEECH", "stop requested")
+        } else {
+            DiagnosticLog.event("SPEECH", "stop requested while idle")
+        }
+    }
+
+    /** Was the last pass stopped by the owner rather than finished with the queue empty? */
+    fun isStopRequested(): Boolean = stopRequested
 
     /** True when an automatic pass may run: not blocked by repeated load failures, and off back-off. */
     fun autoAllowed(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -113,6 +149,8 @@ class TranscriptionQueue(
     }
 
     private suspend fun transcribeLocked(maxWindows: Int): Progress {
+        stopRequested = false
+        val startedAt = System.currentTimeMillis()
         val config = settings.get()
         val asrModel = models.activeAsr()
         if (asrModel == null) {
@@ -160,6 +198,7 @@ class TranscriptionQueue(
             pending = windows.size,
             freeHeapMb = freeHeapMb(),
             loadFailures = loadFailures,
+            passStartedAtMs = startedAt,
         )
 
         val loaded = loadEngine(asrModel, config)
@@ -262,16 +301,34 @@ class TranscriptionQueue(
             maxAttempts = 2,
         )
 
+        var attempted = 0
         while (true) {
-            when (runner.runOnce()) {
-                null -> break
+            // Stop is honoured between windows: a native decode already running cannot be interrupted, and
+            // pretending otherwise would leave a "stopped" screen while whisper keeps the CPU (D-090).
+            if (stopRequested) break
+            val outcome = runner.runOnce()
+            if (outcome == null) break
+            attempted++
+            when (outcome) {
                 JobState.DONE -> {
                     done++
-                    _state.update { it.copy(done = it.done + 1, pending = (it.pending - 1).coerceAtLeast(0)) }
+                    _state.update {
+                        it.copy(
+                            done = it.done + 1,
+                            pending = (it.pending - 1).coerceAtLeast(0),
+                            windowIndex = attempted,
+                        )
+                    }
                 }
                 JobState.FAILED -> {
                     failed++
-                    _state.update { it.copy(failed = it.failed + 1, pending = (it.pending - 1).coerceAtLeast(0)) }
+                    _state.update {
+                        it.copy(
+                            failed = it.failed + 1,
+                            pending = (it.pending - 1).coerceAtLeast(0),
+                            windowIndex = attempted,
+                        )
+                    }
                 }
                 else -> Unit
             }
@@ -283,27 +340,58 @@ class TranscriptionQueue(
             byKey[key]?.ids?.forEach { spool.markAttemptFailed(it) }
         }
 
+        val finishedAt = System.currentTimeMillis()
+        val stopped = stopRequested
+        val parked = spool.parkedCount()
         val progress = Progress(
             running = false,
             done = done,
             failed = failed,
             pending = pendingCount(),
-            phase = if (failed > 0 && done == 0) "failed" else "idle",
+            // "done" is a real state now: the tab can say it finished, and when (D-090).
+            phase = when {
+                stopped -> "stopped"
+                failed > 0 && done == 0 -> "failed"
+                else -> "done"
+            },
             model = asrModel.fileName,
             loadMs = loadMs,
             windows = windows.size,
             freeHeapMb = freeHeapMb(),
             loadFailures = loadFailures,
             error = errors.firstOrNull(),
-            errorAtMs = if (errors.isEmpty()) 0 else System.currentTimeMillis(),
-            parked = spool.parkedCount(),
+            errorAtMs = if (errors.isEmpty()) 0 else finishedAt,
+            parked = parked,
+            windowIndex = attempted,
+            passStartedAtMs = startedAt,
+            passFinishedAtMs = finishedAt,
+            stoppedByOwner = stopped,
             message = when {
-                failed > 0 && done == 0 -> "whisper could not read ${failed} window(s)"
-                failed > 0 -> "$done transcribed, $failed failed"
-                else -> "$done window(s) → text"
+                stopped && done == 0 -> "stopped — nothing converted in this pass"
+                stopped -> "stopped after $done of ${windows.size} window(s)"
+                failed > 0 && done == 0 -> "finished with nothing converted: $failed window(s) failed"
+                failed > 0 -> "finished: $done converted, $failed failed"
+                else -> "finished: $done window(s) → text in ${((finishedAt - startedAt) / 1000)} s"
             },
         )
         _state.value = progress
+        runs?.let { store ->
+            runCatching {
+                store.save(
+                    TranscriptionRun(
+                        atMs = finishedAt,
+                        durationMs = finishedAt - startedAt,
+                        converted = done,
+                        failed = failed,
+                        parked = parked,
+                        stoppedByOwner = stopped,
+                        windows = windows.size,
+                        model = asrModel.fileName,
+                        error = errors.firstOrNull(),
+                    ),
+                )
+            }
+        }
         DiagnosticLog.event(
             "SPEECH", "pass end",
             "done" to done, "failed" to failed, "pendingLeft" to progress.pending,

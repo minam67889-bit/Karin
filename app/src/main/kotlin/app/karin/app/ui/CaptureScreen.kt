@@ -127,26 +127,36 @@ fun CaptureScreen(controller: CaptureController) {
         item {
             SectionCard("Speech → text") {
                 Button(
-                    onClick = { controller.transcribeNow() },
-                    enabled = !transcription.running && controller.pendingTranscription > 0,
+                    onClick = {
+                        if (transcription.running) controller.stopTranscription() else controller.transcribeNow()
+                    },
+                    enabled = transcription.running || controller.pendingTranscription > 0,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         when {
-                            transcription.running -> "Working… ${elapsed}s (${transcription.windows} window(s))"
+                            transcription.running -> "Stop after this window (${transcription.windowIndex}/${transcription.windows})"
+                            transcription.phase == "stopped" && controller.pendingTranscription > 0 ->
+                                "Resume · ${controller.pendingTranscription} segment(s) still waiting"
+                            transcription.phase == "done" && controller.pendingTranscription == 0 -> "Everything is converted"
                             controller.pendingTranscription > 0 -> "Transcribe now · ${controller.pendingTranscription} segment(s) waiting"
                             else -> "Nothing waiting — record something first"
                         },
                     )
                 }
 
+                // One line that answers "what is it doing right now?", in the same words the log uses.
+                KeyValue("State", runStateText(transcription, elapsed, controller.pendingTranscription))
+                if (transcription.running) {
+                    Text(
+                        "${transcription.windowIndex} of ${transcription.windows} window(s) done · ${elapsed}s elapsed",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 KeyValue("Segments waiting (audio, no text)", controller.pendingTranscription.toString())
                 KeyValue("Transcripts stored", controller.transcriptCount.toString())
-                if (transcription.running) {
-                    KeyValue("Phase", phaseText(transcription))
-                    KeyValue("Elapsed", "${elapsed}s")
-                }
-                KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
+                KeyValue("This pass", "converted ${transcription.done} · failed ${transcription.failed}")
                 if (controller.parked > 0) {
                     KeyValue("Parked after 3 tries", controller.parked.toString())
                     TextButton(onClick = { controller.retryParked() }) {
@@ -155,6 +165,19 @@ fun CaptureScreen(controller: CaptureController) {
                     Hint("These were attempted three times and gave nothing readable; their audio is still on disk.")
                 }
                 controller.transcriptionMessage?.let { Hint(it) }
+
+                // The receipt. Every app the owner knows shows one; without it "finished" and "never
+                // started" look identical the moment the tab is recreated (D-090).
+                controller.lastRun?.let { run ->
+                    val when_ = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(run.atMs))
+                    Text(
+                        "Last run $when_ · ${run.converted} converted · ${run.failed} failed · " +
+                            "${run.parked} parked · ${run.durationMs / 1000}s" +
+                            if (run.stoppedByOwner) " · stopped by you" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 transcription.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -280,9 +303,28 @@ fun CaptureScreen(controller: CaptureController) {
 }
 
 /**
- * One sentence for "what is whisper doing". The old card said "waiting for a quiet moment" even when
- * the model had failed to load three times, which is how a broken model looked like patience (D-085).
+ * One sentence for "what is whisper doing", covering every state the queue can be in (D-090): running,
+ * finished, stopped by the owner, failed, and idle. The old version had no "finished" and no "stopped",
+ * so a completed pass and a pass that never started printed the same thing.
  */
+private fun runStateText(
+    progress: TranscriptionQueue.Progress,
+    elapsed: Long,
+    pending: Int,
+): String = when {
+    progress.message?.startsWith("stopping") == true -> progress.message ?: "stopping…"
+    progress.running && progress.phase == "loading" -> "opening ${progress.model ?: "the model"}…"
+    progress.running -> "converting · window ${(progress.windowIndex + 1).coerceAtMost(progress.windows)} of ${progress.windows} · ${elapsed}s"
+    progress.phase == "stopped" -> "stopped by you" + (progress.message?.let { " · $it" } ?: "")
+    progress.phase == "done" || progress.phase == "idle" && progress.message != null ->
+        progress.message ?: "finished"
+    progress.phase == "failed" -> "failed" + (progress.error?.let { " — $it" } ?: "")
+    progress.loadFailures > 0 -> "model not loaded (${progress.loadFailures} failed attempt(s))"
+    pending > 0 -> "$pending segment(s) waiting — nothing running"
+    else -> "idle — nothing waiting"
+}
+
+/** Kept for the model card, which reports the load state rather than the pass state. */
 private fun phaseText(progress: TranscriptionQueue.Progress): String = when {
     progress.phase == "loading" -> "loading ${progress.model ?: "the model"}…"
     progress.phase == "transcribing" -> "transcribing ${progress.windows} window(s)"
@@ -297,6 +339,19 @@ private fun SegmentRow(record: SegmentRecord, onDelete: () -> Unit) {
     SectionCard("${(record.endMs - record.startMs) / 1000.0} s · ${record.reason.lowercase().replace('_', ' ')}") {
         val minutes = record.startMs / 60_000
         val seconds = (record.startMs % 60_000) / 1000
+        // Per-segment truth: converted, waiting, parked, or its audio is gone. "Something is not converted"
+        // has to be answerable per row, not from a total (D-090).
+        KeyValue(
+            "Status",
+            when {
+                record.transcribed -> "converted" + (record.language?.let { " · $it" } ?: "")
+                record.audioExpired -> "audio expired — cannot be converted any more"
+                record.failedAttempts >= app.karin.app.capture.SegmentSpool.MAX_ATTEMPTS ->
+                    "parked after ${record.failedAttempts} failed tries"
+                record.failedAttempts > 0 -> "waiting · ${record.failedAttempts} failed try/tries"
+                else -> "waiting"
+            },
+        )
         KeyValue("At", "+${minutes}m ${seconds}s of the session")
         KeyValue("Peak", "${record.peakDb.toInt()} dBFS")
         KeyValue("Size", if (record.audioExpired) "audio expired before transcription" else "${record.bytes / 1024} KB")

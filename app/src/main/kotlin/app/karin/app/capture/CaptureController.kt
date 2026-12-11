@@ -54,6 +54,10 @@ class CaptureController(
     var transcriptionMessage by mutableStateOf<String?>(null)
         private set
 
+    /** The previous pass as it was written to disk, so "it finished" survives a tab switch (D-090). */
+    var lastRun by mutableStateOf(session.transcriptionRuns.last())
+        private set
+
     var settings by mutableStateOf(session.transcriptionSettings.get())
         private set
 
@@ -88,6 +92,7 @@ class CaptureController(
         transcriptCount = session.transcripts.list().size
         settings = session.transcriptionSettings.get()
         parked = session.segments.parkedCount()
+        lastRun = session.transcriptionRuns.last()
         storageBytes = session.segments.totalBytes()
         speechMillis = session.segments.speakMillis()
     }
@@ -174,6 +179,24 @@ class CaptureController(
             transcriptionMessage = progress.message
             refresh()
         }
+    }
+
+    /**
+     * Stop after the window in flight (D-090). Whisper's native decode cannot be interrupted mid-file, and
+     * saying "stopped" while it kept the CPU would be a lie — so the label says exactly that.
+     */
+    fun stopTranscription() {
+        session.transcription.requestStop()
+        transcriptionMessage = "stopping after the current window…"
+    }
+
+    /** Continue where the stop left off; the queue recomputes the pending windows from disk. */
+    fun resumeTranscription() {
+        if (pendingTranscription == 0) {
+            transcriptionMessage = "nothing to resume — no audio is waiting"
+            return
+        }
+        transcribeNow()
     }
 
     fun transcribe() = transcribeNow()

@@ -704,3 +704,30 @@ seconds per minute of speech and it will always be the hottest thing the app doe
 acceptable, the honest options are a streaming offline engine (Vosk/sherpa-onnx, small models, low heat) or
 a cloud recogniser (fast and accurate, but the audio leaves the phone). That is a product decision, not a
 tuning one.
+
+## D-090 — A pass has a beginning, an end, and a receipt
+
+**Problem (the owner).** "Stop and resume should actually work. Nothing should be dropped. I should not
+press convert and then have to guess whether it ran, is running, was dropped, or what was processed at
+all — and finishing should look like finishing, the way normal apps do."
+
+The queue had a `running` flag and a `message`, and nothing else. After the tab was recreated, a pass that
+finished and a pass that never started printed the same words. There was no stop at all: the button was
+disabled while work was in flight, so "stop and resume" was theoretical.
+
+**Decision.**
+* **Stop is real and honest**: `requestStop()` sets a volatile flag that is checked *between* windows. A
+  native whisper decode cannot be interrupted, so the button says **"Stop after this window"** and the
+  state says **"stopping after the current window…"** until it actually stops. No screen claims a stop that
+  did not happen.
+* **Resume** is the same button once stopped, and the queue recomputes the pending windows from disk — so
+  resuming never repeats work that is already text.
+* **There are five states, not two**: `working` (with `window 2 of 3` and elapsed seconds), `done`,
+  `stopped by you`, `failed` (with the engine's sentence), and `idle` (with the waiting count). One line,
+  `State`, prints exactly which.
+* **A receipt survives the app**: `TranscriptionRun` (time, converted, failed, parked, duration, whether the
+  owner stopped it) is written to an encrypted JSON document at the end of every pass and shown as
+  "Last run 12:31 · 4 converted · 1 failed · 0 parked · 87s".
+* **Per-segment truth**: every row in the list now says `converted · fa`, `waiting`, `waiting · 1 failed
+  try`, `parked after 3 failed tries`, or `audio expired`. The question "what was processed?" is answerable
+  row by row instead of from a total.

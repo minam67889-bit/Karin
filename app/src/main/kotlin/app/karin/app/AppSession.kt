@@ -60,6 +60,9 @@ class AppSession(
     /** Speech → text. Owns the whisper context; one instance per session. */
     val transcriptionSettings = TranscriptionSettingsStore(json)
 
+    /** The verdict of the previous pass, on disk (D-090). */
+    val transcriptionRuns = app.karin.app.speech.TranscriptionRunStore(json)
+
     val transcription = TranscriptionQueue(
         spool = segments,
         transcripts = transcripts,
@@ -67,6 +70,7 @@ class AppSession(
         modelsDir = File(graph.dataDir, "models"),
         settings = transcriptionSettings,
         semantic = semantic,
+        runs = transcriptionRuns,
     )
 
     /**
