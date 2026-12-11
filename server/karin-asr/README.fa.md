@@ -17,14 +17,19 @@
 
 ## ۱. نصب، در سه دستور
 
-روی سرور، به‌عنوان root:
+روی سرور، به‌عنوان root، همین یک خط (فایل‌ها از همان مخزن گیت‌هاب گرفته می‌شوند، چون سرور اینترنت دارد):
 
 ```bash
-# فایل‌ها را روی سرور بگذار (از کامپیوتر خودت):
-scp -r server/karin-asr root@3.138.187.37:/opt/karin-asr
+cd /opt && curl -fsSL https://codeload.github.com/minam67889-bit/Karin/tar.gz/b726361 \
+  | tar xz --strip-components=1 --wildcards '*/server/karin-asr/*' \
+  && cd server/karin-asr && chmod +x *.sh && ./install.sh
+```
 
-# روی سرور:
-cd /opt/karin-asr && chmod +x *.sh && sudo ./install.sh
+اگر ترجیح می‌دهی از کامپیوتر خودت کپی کنی:
+
+```bash
+scp -r server/karin-asr root@3.138.187.37:/opt/karin-asr
+ssh root@3.138.187.37 'cd /opt/karin-asr && chmod +x *.sh && ./install.sh'
 ```
 
 `install.sh` این کارها را می‌کند و هر تصمیمی را چاپ می‌کند:
