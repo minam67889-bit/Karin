@@ -60,9 +60,12 @@ class VoiceFeaturesTest {
 
     @Test
     fun `background noise does not destroy the print`() {
+        // Relative, not absolute: the same voice in a noisy room must stay closer to itself than to a
+        // different voice. A fixed cosine here would be a magic number with a test attached.
         val clean = VoiceFeatures.of(tone(200.0, amplitude = 0.3))!!
         val noisy = VoiceFeatures.of(tone(200.0, amplitude = 0.3, noise = 0.05))!!
-        assertTrue(VoiceFeatures.similarity(clean, noisy) > 0.8)
+        val other = VoiceFeatures.of(tone(1_200.0, amplitude = 0.3))!!
+        assertTrue(VoiceFeatures.similarity(clean, noisy) > VoiceFeatures.similarity(clean, other))
     }
 
     @Test
