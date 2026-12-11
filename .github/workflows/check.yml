@@ -28,6 +28,21 @@ jobs:
       - name: Documentation integrity
         run: python3 scripts/check-docs.py
 
+      # The speech server is part of the product (D-092) and its API contract is what the app prints
+      # verbatim when something fails, so it gets the same treatment as the Kotlin: tested on every push,
+      # without a model, a GPU or the owner's machine.
+      - name: Set up Python for the speech server tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: server/karin-asr/requirements-dev.txt
+      - name: Speech server unit tests
+        working-directory: server/karin-asr
+        run: |
+          python -m pip install --quiet -r requirements-dev.txt
+          python -m pytest -q
+
   # The JNI bridges are C++ and the compile job is Kotlin-only, so a wrong signature would survive
   # until an opt-in APK build. This job compiles them against the exact upstream headers of the
   # pinned whisper.cpp and TDLib commits (D-075).
