@@ -54,6 +54,7 @@ class ChatController(
     var error by mutableStateOf<String?>(null); private set
     var loadedModelId by mutableStateOf<String?>(null); private set
     var importProgress by mutableStateOf<Float?>(null)
+        private set
 
     /**
      * The input field's text.
@@ -64,7 +65,7 @@ class ChatController(
     var draft by mutableStateOf("")
         private set
 
-    fun onDraft(value: String) { draft = value }; private set
+    fun onDraft(value: String) { draft = value }
 
     private var job: Job? = null
 
