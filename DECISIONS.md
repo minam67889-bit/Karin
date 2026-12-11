@@ -893,3 +893,41 @@ chat when it wants, and a few people should stay "warm"; (4) it should tell voic
 **Consequence.** Better Persian/English text at a cost the owner controls; a record he can correct and can
 see was corrected; and a Telegram path that is narrow on purpose. Still unverified on the device: all of
 D-094, since no build containing it had run when it was written.
+
+## D-095 — Telegram that looks like Telegram, and a finger that beats a ranking (2026-12-09)
+
+**Context.** The Telegram tab worked and was unusable: a form asking for api credentials, two checkboxes per
+row, a diagnostics wall always on screen, and messages rendered as timestamp-plus-paragraph. The owner's words:
+«نحوه استفاده برنامه از اکانت تلگرام و UI که به یوزر نشون میده افتضاحه» — and his instruction was equally
+specific: log in like Telegram, see chats like Telegram, open them like Telegram, but *limit* how much of it the
+assistant sees, and let it work on one message in one chat.
+
+**Decisions.**
+
+* **Three panes, one purpose each.** Sign-in (phone → code → password, credentials folded away), chat list
+  (avatar, title, last line, time), conversation (bubbles, day separators, own messages on the right). The
+  diagnostics did not get deleted — they moved behind one word, because they were competing with the chat list
+  for attention, not lacking information.
+* **A limit, stated as a limit.** At most **five** chats are in memory at once, enforced in the controller with a
+  sentence instead of a silent refusal. A list where everything is selected is the same as no selection: the
+  model then answers from whatever happens to rank. Selection is a mode ("Select") with a count, not a checkbox
+  per row.
+* **Warm stays, but as a property of a chat** — visible in the list and toggled in the chat header. It means
+  "this person's last few lines are always in context", and it is still separate from "in memory".
+* **One message, worked on.** Tapping a bubble opens actions: *ask the assistant about this*, *draft a reply in my
+  voice*, *copy*. Asking pins the message **plus two lines either side**, labelled `me:`/`them:`, with a stable
+  id (`tg:<chat>:<from>-<to>`) so the answer can cite it. The owner's finger outranks retrieval — literally:
+  pinned blocks are placed before anything ranked (`ChatEngine.buildContext`), and `distinctBy(id)` keeps them.
+* **Cross-tab asking is one lambda.** `ChatController.askNow(question, pinned)` + a callback in
+  `MainActivity` that switches tabs. No shared mutable session, no event bus: the chat input now lives on the
+  controller so a question can arrive already written.
+* **Own messages are drawn as own messages.** `is_outgoing` was dropped by the mapping; it is now stored, so a
+  conversation reads as a conversation. Messages ingested before this change have no flag and show as incoming
+  until they are fetched again — stated, not hidden.
+
+**Consequence.** The tab can be handed to someone who knows Telegram without explanation, and the assistant's
+access is narrower and more explicit than before. Still unverified: how it feels on the Pura 70, whether five is
+the right number, and whether flood waits make "Fetch newest" feel stuck.
+
+**Rejected.** Making it *exactly* Telegram (folders, reactions, media, drafts) — that is a client, and this is a
+memory. Also rejected: sending messages on the owner's behalf; drafting is allowed, sending stays off (D-030).

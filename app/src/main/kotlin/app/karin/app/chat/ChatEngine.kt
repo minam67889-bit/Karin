@@ -61,6 +61,7 @@ class ChatEngine(
         userText: String,
         coreCards: List<Card>,
         maxTokens: Int = 512,
+        pinned: List<ContextHit> = emptyList(),
     ): Flow<Token> = flow {
         val budgetChars = maxOf(600, entry.contextSize * 3 - userText.length - maxTokens * 3)
         val request = buildRequest(
@@ -71,6 +72,7 @@ class ChatEngine(
             template = runCatching { ChatTemplate.valueOf(entry.template) }.getOrDefault(ChatTemplate.CHATML),
             maxTokens = maxTokens,
             onDevice = true,
+            pinned = pinned,
         )
         engine.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
     }
@@ -88,6 +90,7 @@ class ChatEngine(
         userText: String,
         coreCards: List<Card>,
         maxTokens: Int = 512,
+        pinned: List<ContextHit> = emptyList(),
     ): Flow<Token> = flow {
         val remote = cloud ?: error("no cloud model is configured in this build")
         val request = buildRequest(
@@ -98,6 +101,7 @@ class ChatEngine(
             template = ChatTemplate.CHATML,
             maxTokens = maxTokens,
             onDevice = false,
+            pinned = pinned,
         )
         remote.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
     }
@@ -111,6 +115,7 @@ class ChatEngine(
         template: ChatTemplate,
         maxTokens: Int,
         onDevice: Boolean,
+        pinned: List<ContextHit> = emptyList(),
     ): PromptRequest {
         val history = ArrayDeque<StoredMessage>()
         var used = 0
@@ -121,7 +126,7 @@ class ChatEngine(
         }
         return PromptRequest(
             system = systemPrompt(conversation, onDevice),
-            blocks = buildContext(coreCards, userText),
+            blocks = buildContext(coreCards, userText, pinned),
             history = history.map {
                 Turn(
                     role = if (it.role == "user") Turn.Role.USER else Turn.Role.ASSISTANT,
@@ -140,8 +145,20 @@ class ChatEngine(
      * `<data id=…>` fence and a source label — an answer that cannot name its source is visibly
      * unsourced rather than confident (docs/MEMORY_ENGINE.md §5.4).
      */
-    private suspend fun buildContext(coreCards: List<Card>, query: String): List<ContextBlock> {
-        val pinned = coreCards.map { card ->
+    private suspend fun buildContext(
+        coreCards: List<Card>,
+        query: String,
+        pinned: List<ContextHit> = emptyList(),
+    ): List<ContextBlock> {
+        val forced = pinned.map { hit ->
+            ContextBlock(
+                id = hit.id,
+                sourceLabel = hit.sourceLabel,
+                text = hit.text,
+                trust = hit.trust,
+            )
+        }
+        val fromCards = coreCards.map { card ->
             ContextBlock(
                 id = card.id,
                 sourceLabel = "${card.kind.lowercase()}:${card.title}",
@@ -159,7 +176,9 @@ class ChatEngine(
                 trust = hit.trust,
             )
         }
-        return (pinned + extra).distinctBy { it.id }
+        // The owner's explicit choice comes first: a message they pointed at outranks anything found by
+        // ranking, and `distinctBy` keeps the first occurrence.
+        return (forced + fromCards + extra).distinctBy { it.id }
     }
 
     /**

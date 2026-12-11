@@ -53,7 +53,18 @@ class ChatController(
     var status by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var loadedModelId by mutableStateOf<String?>(null); private set
-    var importProgress by mutableStateOf<Float?>(null); private set
+    var importProgress by mutableStateOf<Float?>(null)
+
+    /**
+     * The input field's text.
+     *
+     * Held on the controller rather than in a `remember` because another tab can pre-fill a question — "ask
+     * about this Telegram message" must arrive in the chat tab already written (D-095).
+     */
+    var draft by mutableStateOf("")
+        private set
+
+    fun onDraft(value: String) { draft = value }; private set
 
     private var job: Job? = null
 
@@ -111,7 +122,13 @@ class ChatController(
         )
     }
 
-    fun send(text: String) {
+    /** Used by the Telegram tab: a written question, plus context the owner pointed at. */
+    fun askNow(question: String, pinned: List<ContextHit> = emptyList()) {
+        draft = question
+        send(question, pinned)
+    }
+
+    fun send(text: String, pinned: List<ContextHit> = emptyList()) {
         val cloud = session.cloudChat.get()
         val useCloud = cloud.usable
         // The local model is only required when the local model is the one answering (D-093).
@@ -141,6 +158,7 @@ class ChatController(
             updatedAt = System.currentTimeMillis(),
         )
         session.chats.save(updated); current = updated; refresh()
+        draft = ""
 
         busy = true; error = null
         status = if (useCloud) "asking ${cloud.model}…" else "loading model…"
@@ -149,8 +167,8 @@ class ChatController(
             // Reported inside the coroutine because retrieval is suspend once an embedding model is
             // involved (D-077); the list is exactly what the engine is about to be given.
             sources = runCatching {
-                session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }.distinct()
-            }.getOrDefault(emptyList())
+                pinned.map { it.sourceLabel } + session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }
+            }.getOrDefault(pinned.map { it.sourceLabel }).distinct()
             if (useCloud) {
                 loadedModelId = "cloud:${cloud.model}"
                 status = "streaming from ${cloud.model}…"
@@ -175,10 +193,12 @@ class ChatController(
             try {
                 val history = updated.copy(messages = updated.messages.dropLast(1))
                 val stream = if (useCloud) {
-                    session.chatEngine.streamCloud(history, text.trim(), session.cards.coreCards())
+                    session.chatEngine.streamCloud(
+                        history, text.trim(), session.cards.coreCards(), pinned = pinned,
+                    )
                 } else {
                     session.chatEngine.stream(
-                        requireNotNull(entry), history, text.trim(), session.cards.coreCards(),
+                        requireNotNull(entry), history, text.trim(), session.cards.coreCards(), pinned = pinned,
                     )
                 }
                 stream

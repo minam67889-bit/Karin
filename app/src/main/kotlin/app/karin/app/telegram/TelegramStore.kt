@@ -18,6 +18,8 @@ data class StoredTelegramMessage(
     val text: String,
     val language: String? = null,     // fa / en / null (mixed) — set by the bilingual layer
     val storedAtMs: Long = 0,
+    /** Owner's own message → right-hand bubble. Defaults to false so older files still read. */
+    val outgoing: Boolean = false,
 )
 
 @Serializable
@@ -133,6 +135,7 @@ class TelegramStore(private val store: EncryptedJson) {
                 text = message.text,
                 language = app.karin.common.Bilingual.languageHint(message.text),
                 storedAtMs = nowMs,
+                outgoing = message.outgoing,
             )
         }
         val merged = existing.values.sortedByDescending { it.dateMs }.take(maxMessages)

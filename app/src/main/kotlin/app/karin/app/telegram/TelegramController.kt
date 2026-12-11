@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.karin.app.AppSession
+import app.karin.app.chat.ContextHit
 import app.karin.telegram.AuthStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -18,7 +19,18 @@ class TelegramController(
     session: AppSession,
     filesDir: File,
     private val scope: CoroutineScope,
+    /** Hands a question plus its pinned context to the chat tab (D-095). Nothing else reaches across tabs. */
+    private val onAsk: (String, List<ContextHit>) -> Unit = { _, _ -> },
 ) {
+
+    companion object {
+        /**
+         * How many conversations may be part of the assistant's memory. Not a technical limit — a
+         * psychological one: a list where everything is selected is the same as no selection at all, and the
+         * model then answers from whatever happens to rank. Five is enough for family, work and one group.
+         */
+        const val MAX_MEMORY_CHATS = 5
+    }
     private val store = session.telegram
     // Process-scoped, so a recreated activity does not open a second client on the same database.
     val engine: TelegramEngine = TelegramHost.engine(store, filesDir)
@@ -39,8 +51,21 @@ class TelegramController(
     var messages by mutableStateOf(store.messages().size)
         private set
 
+    /** The newest line of each chat, for the list. A chat list without a preview is a list of names. */
+    var previews by mutableStateOf<Map<Long, String>>(emptyMap())
+        private set
+
     /** Chats the owner has chosen to keep in memory and let the model see (D-080). */
     var selected by mutableStateOf(store.selectedChats())
+        private set
+
+    /**
+     * Chats kept warm: always in the assistant's context, a few lines each (D-094).
+     *
+     * Declared here rather than next to its toggle because [refresh] runs in `init` and reads it; a state
+     * property touched before its own initialiser runs is a null delegate, not a default value.
+     */
+    var warm by mutableStateOf(store.warmChats())
         private set
 
     /** The chat being read, or null for the list. */
@@ -54,6 +79,73 @@ class TelegramController(
         private set
     var loadingMore by mutableStateOf(false)
         private set
+
+    /** Filter over the chat list, Telegram-style: typing hides rows instead of running a query. */
+    var listQuery by mutableStateOf("")
+        private set
+
+    /** Multi-select mode: picking several chats at once, with a count, instead of a wall of checkboxes. */
+    var selectMode by mutableStateOf(false)
+        private set
+
+    /** The message whose action sheet is open, if any. */
+    var actionMessage by mutableStateOf<StoredTelegramMessage?>(null)
+        private set
+
+    val visibleChats: List<StoredChat>
+        get() = if (listQuery.isBlank()) chats
+        else chats.filter { it.title.contains(listQuery.trim(), ignoreCase = true) }
+
+    fun onListQuery(value: String) { listQuery = value }
+
+    fun toggleSelectMode() {
+        selectMode = !selectMode
+        if (!selectMode) notice = null
+    }
+
+    fun openActions(message: StoredTelegramMessage) { actionMessage = message }
+
+    fun closeActions() { actionMessage = null }
+
+    /** "Ask the assistant about this message" — the owner's finger as the retrieval query. */
+    fun askAbout(message: StoredTelegramMessage) {
+        val chat = openChat ?: return
+        val hits = TelegramContext.around(chat.title, store.messages(chat.id), message.id)
+        actionMessage = null
+        if (hits.isEmpty()) {
+            notice = "that message is no longer stored"
+            return
+        }
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "TELEGRAM", "owner asked about a message", "chat" to chat.title, "message" to message.id,
+        )
+        onAsk(TelegramContext.questionAbout(chat.title), hits)
+    }
+
+    /** Summarise the conversation that is open, newest 40 lines, from the assistant. */
+    fun summarise() {
+        val chat = openChat ?: return
+        val hits = TelegramContext.recent(chat.title, store.messages(chat.id))
+        if (hits.isEmpty()) {
+            notice = "nothing stored in this chat yet — fetch it first"
+            return
+        }
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "TELEGRAM", "owner asked for a chat summary", "chat" to chat.title,
+        )
+        onAsk(TelegramContext.questionSummarise(chat.title), hits)
+    }
+
+    /** A reply in the owner's voice — written in the chat tab, never sent from here. */
+    fun draftReply() {
+        val chat = openChat ?: return
+        val hits = TelegramContext.recent(chat.title, store.messages(chat.id), count = 12)
+        if (hits.isEmpty()) {
+            notice = "nothing stored in this chat yet — fetch it first"
+            return
+        }
+        onAsk(TelegramContext.questionDraftReply(chat.title), hits)
+    }
 
     fun onApiId(value: String) { apiId = value.filter { it.isDigit() }.take(10) }
     fun onApiHash(value: String) { apiHash = value.trim() }
@@ -149,10 +241,6 @@ class TelegramController(
         }
     }
 
-    /** Chats kept warm: always in the assistant's context, a few lines each (D-094). */
-    var warm by mutableStateOf(store.warmChats())
-        private set
-
     fun toggleWarm(chatId: Long) {
         val nowWarm = chatId !in warm
         store.setWarm(chatId, nowWarm)
@@ -168,13 +256,24 @@ class TelegramController(
 
     fun toggleSelected(chatId: Long) {
         val nowSelected = chatId !in selected
+        if (nowSelected && selected.size >= MAX_MEMORY_CHATS) {
+            notice = "memory holds $MAX_MEMORY_CHATS chats — remove one before adding another"
+            return
+        }
         store.setSelected(chatId, nowSelected)
         selected = store.selectedChats()
+        notice = if (nowSelected) {
+            "${selected.size} of $MAX_MEMORY_CHATS chats in memory"
+        } else {
+            "${selected.size} of $MAX_MEMORY_CHATS chats in memory"
+        }
     }
 
     fun selectAll(ids: Collection<Long>) {
-        ids.forEach { store.setSelected(it, true) }
+        val room = (MAX_MEMORY_CHATS - selected.size).coerceAtLeast(0)
+        ids.take(room).forEach { store.setSelected(it, true) }
         selected = store.selectedChats()
+        if (ids.size > room) notice = "kept the first $room — memory holds $MAX_MEMORY_CHATS chats"
     }
 
     fun clearSelection() {
@@ -186,12 +285,14 @@ class TelegramController(
     fun open(chat: StoredChat) {
         openChat = chat
         chatQuery = ""
+        actionMessage = null
         openMessages = store.messages(chat.id).sortedBy { it.dateMs }
     }
 
     fun closeChat() {
         openChat = null
         openMessages = emptyList()
+        actionMessage = null
     }
 
     fun onChatQuery(value: String) {
@@ -260,8 +361,13 @@ class TelegramController(
 
     fun refresh() {
         chats = store.chats()
-        messages = store.messages().size
+        val all = store.messages()
+        messages = all.size
+        previews = all.groupBy { it.chatId }.mapValues { (_, list) ->
+            list.maxByOrNull { it.dateMs }?.text?.replace('\n', ' ')?.trim()?.take(90).orEmpty()
+        }
         selected = store.selectedChats()
+        warm = store.warmChats()
     }
 
     /**

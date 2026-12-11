@@ -590,3 +590,23 @@ contributes eight, both labelled in the context list.
 **Tests.** 12 new JVM tests in `SpeechScoringTest` (confident hallucination loses, repetition counts, single
 decode is never "uncertain", quiet audio lifted, silence untouched), on top of the 9 `TranscriptCleaner`
 tests from D-093.
+
+### M1.36 — the Telegram tab becomes a Telegram, with an assistant behind it (2026-12-09)
+
+* **Mapping:** `TelegramMessage.outgoing` parsed from `is_outgoing`; `StoredTelegramMessage.outgoing` with a
+  default so files written by earlier builds still open.
+* **`TelegramContext`** (new, pure): `around()` (anchor ± 2, `me:`/`them:` lines), `recent()` (newest N for
+  summaries and replies), `label()`, stable ids, and the three Persian questions the UI asks on the owner's
+  behalf.
+* **`ChatEngine`:** `stream`/`streamCloud`/`buildContext` accept `pinned: List<ContextHit>`; pinned blocks come
+  first and are deduplicated by id.
+* **`ChatController`:** `draft` (the input field moved out of `remember`), `askNow(question, pinned)`,
+  `send(text, pinned)`, sources list shows pinned labels first.
+* **`TelegramController`:** `MAX_MEMORY_CHATS = 5` with an explicit refusal sentence, `selectMode`,
+  `listQuery`/`visibleChats`, `previews` (newest line per chat), `actionMessage`, `askAbout`, `summarise`,
+  `draftReply`, `onAsk` callback.
+* **`TelegramScreen`:** rewritten — sign-in pane, chat list with avatars and previews, conversation with bubbles
+  and day separators, message action sheet, collapsible diagnostics.
+* **`MainActivity`:** wires the one cross-tab call (`askNow` + switch to the chat tab).
+* **Tests:** 8 `TelegramContextTest` cases (neighbour window, clamping, speaker labels, unknown anchor, stable
+  ids, newest-lines-only, empty chat, label).

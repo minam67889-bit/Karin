@@ -38,7 +38,7 @@ import app.karin.app.chat.ChatController
 
 @Composable
 fun ChatScreen(controller: ChatController) {
-    var input by remember { mutableStateOf("") }
+    val input = controller.draft
     var menuOpen by remember { mutableStateOf(false) }
     var cloudOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -227,7 +227,7 @@ fun ChatScreen(controller: ChatController) {
         ) {
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it },
+                onValueChange = controller::onDraft,
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Ask…") },
                 maxLines = 4,
@@ -237,7 +237,7 @@ fun ChatScreen(controller: ChatController) {
             } else {
                 Button(
                     enabled = input.isNotBlank() && (controller.usingCloud || controller.selectedModel != null),
-                    onClick = { val text = input; input = ""; controller.send(text) },
+                    onClick = { controller.send(input) },
                 ) { Text("Send") }
             }
         }

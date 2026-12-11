@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -22,6 +23,8 @@ public data class TelegramMessage(
     val dateMs: Long,
     val text: String,
     val edited: Boolean = false,
+    /** True when the owner wrote it. Without this the UI cannot draw a conversation like one. */
+    val outgoing: Boolean = false,
 )
 
 public data class TelegramChat(
@@ -85,6 +88,7 @@ public object TelegramMapping {
             dateMs = seconds * 1000,
             text = text,
             edited = false,
+            outgoing = message["is_outgoing"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 

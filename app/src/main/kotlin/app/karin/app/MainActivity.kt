@@ -97,7 +97,14 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val cards = remember(session) { CardsController(session, scope) }
     val appContext = LocalContext.current.applicationContext
     val capture = remember(session) { CaptureController(appContext, session, scope) }
-    val telegram = remember(session) { TelegramController(session, appContext.filesDir, scope) }
+    // The only bridge between two tabs (D-095): a question written by the Telegram screen arrives in the
+    // chat tab already asked, with the tapped message pinned as context. No shared mutable session state.
+    val telegram = remember(session) {
+        TelegramController(session, appContext.filesDir, scope) { question, pinned ->
+            chat.askNow(question, pinned)
+            tab = Tab.CHAT
+        }
+    }
     val models = remember(session) { ModelsController(session, scope, session.models.modelsDir) }
 
     // Deliberately no DisposeEffect that shuts TDLib down (D-086): the client is process-scoped, and a
