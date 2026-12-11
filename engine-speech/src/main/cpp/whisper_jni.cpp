@@ -132,6 +132,8 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
     // line-and-tab: the first line is `lang\t<code>`, every following line is
     // `t0\tt1\tlogprob\tnspeech\ttext`. Tabs and newlines inside the text are replaced by spaces, which costs
     // nothing: a transcript is one line, and the UI already flattens it.
+    const char* lang = whisper_lang_str(whisper_full_lang_id(ctx));
+    const int n = whisper_full_n_segments(ctx);
     std::string out;
     out += "lang\t";
     out += (lang ? lang : "?");
