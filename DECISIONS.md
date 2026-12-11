@@ -1075,3 +1075,40 @@ llama does not honour `tools`, the model simply answers without calling one, and
 **Security posture, unchanged where it matters.** The model can *ask*; the phone decides what exists to ask for;
 every call is logged with its argument; nothing is executable, writable or sendable. The tool list is compiled in,
 never fetched.
+
+## D-101 — a help tool, and functions rich enough to be worth calling (2026-12-11)
+
+**Context.** D-100 shipped three tools. The owner's reply was, in effect: *then make them good* — give the model
+a help call so it does not get lost as the list grows, and make the functions do what he actually asks: who is
+this person, what did we say, read my own messages, read one person's messages inside a group, and cope with
+chats so long that a single answer cannot hold them.
+
+**Decisions.**
+
+* **`karin_help`, and one source of truth.** Every tool is declared once in `CloudTools.catalogue`; the JSON
+  schemas, the help text and the dispatch are all generated from that list (`describeArgs` walks the schema).
+  A help tool that is written by hand drifts the moment a seventh tool is added — this one cannot. It also
+  takes `{"tool": "…"}` to describe a single tool, and answers a wrong name by listing the real ones.
+* **Five Telegram functions, not one.** `telegram_list_chats` (with a `query` filter), `telegram_user_info`
+  (id, type, stored count, date range, and — in a group — numeric sender ids with counts), `telegram_read_chat`
+  with `from:"me"` / `from:<sender id>` and a `before` cursor, `telegram_search_messages` (one chat or all),
+  and `memory_search` for everything that is not Telegram.
+* **Long chats are paged, not truncated silently.** A read is capped at 60 messages and 6 000 characters; when
+  lines are dropped the oldest go first (the question is almost always about the newest), and the answer ends
+  with `older messages exist — call … with before=<id>`. Every line carries `[id N]`, which is what makes the
+  cursor possible without a second tool. The model is told not to loop more than a few pages.
+* **Senders are ids, not guessed names.** The store keeps `sender_id`, not display names, so `user_info` reports
+  ids with counts and `read_chat` filters on them. Two-step (info → filter) is honest; inventing "Ali" from a
+  numeric id would not be.
+* **No `runBlocking` inside a coroutine.** An earlier draft cached chat metadata with `runBlocking`, which on the
+  main thread is an ANR waiting for a slow store read. The metadata call is `suspend` and bounded instead.
+
+* **Up front as well as on demand.** The system prompt on the tool path names the five abilities in one sentence
+  and points at `karin_help`; the schemas travel with the request. Help is a fallback, not the first step.
+* **The owner's chat selection still wins.** A chat he left out of the selection (D-080) never reaches the model
+  through a tool; an empty selection (nothing chosen yet) means nothing is excluded, because refusing everything
+  on a default would reproduce the "I have no access" answer this replaced.
+
+**Consequence.** "پیامهای من با X را بخوان" and "در این گروه فلانی چه گفت" are now expressible with the tools that
+exist, and a model that forgets the arguments can ask. Still unverified on the device (KI-62): the loop compiles
+and its logic is unit-tested, but no real model has called it.

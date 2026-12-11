@@ -15,6 +15,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 
 /**
  * Chat state machine. Deliberately a plain object with Compose state instead of a ViewModel: the
@@ -172,8 +177,9 @@ class ChatController(
             coreCards = session.cards.coreCards(),
             pinned = pinned,
             maxTokens = maxTokens,
+            toolsNote = true,
         )
-        var extra = emptyList<kotlinx.serialization.json.JsonObject>()
+        var extra = emptyList<JsonObject>()
         var user: String? = question
         var last = ""
         repeat(MAX_TOOL_ROUNDS) {
@@ -185,20 +191,20 @@ class ChatController(
             )
             last = turn.text
             if (turn.toolCalls.isEmpty()) return turn.text
-            val assistant = kotlinx.serialization.json.buildJsonObject {
+            val assistant = buildJsonObject {
                 put("role", "assistant")
                 put("content", turn.text)
                 put(
                     "tool_calls",
-                    kotlinx.serialization.json.buildJsonArray {
+                    buildJsonArray {
                         turn.toolCalls.forEach { call ->
                             add(
-                                kotlinx.serialization.json.buildJsonObject {
+                                buildJsonObject {
                                     put("id", call.id)
                                     put("type", "function")
                                     put(
                                         "function",
-                                        kotlinx.serialization.json.buildJsonObject {
+                                        buildJsonObject {
                                             put("name", call.name)
                                             put("arguments", call.arguments)
                                         },
@@ -216,7 +222,7 @@ class ChatController(
                     "name" to call.name, "args" to call.arguments.take(120),
                 )
                 val output = runner.run(call.name, call.arguments)
-                kotlinx.serialization.json.buildJsonObject {
+                buildJsonObject {
                     put("role", "tool")
                     put("tool_call_id", call.id)
                     put("name", call.name)

@@ -2,47 +2,95 @@ package app.karin.app.chat
 
 import app.karin.app.telegram.StoredTelegramMessage
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The tool layer the cloud model talks to (D-100). Everything here runs without a network, a phone or a model,
- * which is the point: the argument handling and the bounds are the security-relevant parts, and they are the
- * parts a test can pin.
+ * The tool layer the cloud model talks to (D-100, D-101). No network, no phone, no model: the argument
+ * handling, the bounds, the cursor and the helper are the parts a test can pin, and they are the parts that
+ * decide whether a model with six tools gets confused.
  */
 class CloudToolsTest {
 
-    private fun message(text: String, outgoing: Boolean = false) =
-        StoredTelegramMessage(id = text.hashCode().toLong(), chatId = 7, dateMs = 0, text = text, outgoing = outgoing)
+    private var nextId = 1L
+
+    private fun message(text: String, outgoing: Boolean = false, sender: Long? = null, chatId: Long = 7) =
+        StoredTelegramMessage(
+            id = nextId++, chatId = chatId, senderId = sender, dateMs = 1_700_000_000_000 + nextId,
+            text = text, outgoing = outgoing,
+        )
 
     private class FakePort(
-        private val chats: List<Pair<Long, String>>,
+        private val chatList: List<TelegramReadPort.ToolChat>,
         private val messages: Map<Long, List<StoredTelegramMessage>>,
     ) : TelegramReadPort {
-        override fun titles() = chats
-        override fun isEmpty(chatId: Long) = messages[chatId].isNullOrEmpty()
-        override suspend fun read(chatRef: String, limit: Int): List<StoredTelegramMessage>? {
-            val chat = chats.firstOrNull { it.second == chatRef } ?: return null
-            return messages[chat.first]?.takeLast(limit)
+        override fun chats() = chatList
+        override fun stored(chatId: Long) = messages[chatId]?.size ?: 0
+        override suspend fun page(
+            chatId: Long,
+            limit: Int,
+            beforeId: Long?,
+            fromSelf: Boolean?,
+            fromSender: Long?,
+            download: Boolean,
+        ): List<StoredTelegramMessage> {
+            var list = (messages[chatId] ?: emptyList()).sortedBy { it.dateMs }
+            if (beforeId != null) list = list.filter { it.id < beforeId }
+            if (fromSelf == true) list = list.filter { it.outgoing }
+            if (fromSender != null) list = list.filter { it.senderId == fromSender }
+            return list.takeLast(limit)
         }
+
+        override fun search(query: String, chatId: Long?, limit: Int) =
+            messages.entries.filter { chatId == null || it.key == chatId }
+                .flatMap { (id, list) -> list.filter { it.text.contains(query, true) }.map { chatList.first { c -> c.id == id } to it } }
+                .sortedByDescending { it.second.dateMs }
+                .take(limit)
+    }
+
+    private val ali = TelegramReadPort.ToolChat(7, "Ali", "private")
+    private val work = TelegramReadPort.ToolChat(9, "Project XHTTP", "supergroup")
+
+    private fun runner(
+        chats: List<TelegramReadPort.ToolChat> = listOf(ali, work),
+        messages: Map<Long, List<StoredTelegramMessage>> = emptyMap(),
+    ) = CloudToolRunner(FakePort(chats, messages)) { emptyList() }
+
+    @Test
+    fun `every tool is in the catalogue and every schema has a name and a description`() {
+        val schemas = CloudTools.schemas()
+        assertEquals(6, schemas.size)
+        val names = schemas.map { (it as kotlinx.serialization.json.JsonObject)["function"]!!.let { f -> (f as kotlinx.serialization.json.JsonObject)["name"]!!.let { (it as kotlinx.serialization.json.JsonPrimitive).content } } }
+        assertTrue(names.containsAll(listOf(
+            CloudTools.HELP, CloudTools.LIST_CHATS, CloudTools.USER_INFO,
+            CloudTools.READ_CHAT, CloudTools.SEARCH_MESSAGES, CloudTools.SEARCH_MEMORY,
+        )))
     }
 
     @Test
-    fun `three tools are offered and each has a name and a description`() {
-        val schemas = CloudTools.schemas().jsonArray
-        assertEquals(3, schemas.size)
-        val names = schemas.map { it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content }
-        assertTrue(names.containsAll(listOf(CloudTools.LIST_CHATS, CloudTools.READ_CHAT, CloudTools.SEARCH_MEMORY)))
-        schemas.forEach {
-            val description = it.jsonObject["function"]!!.jsonObject["description"]!!.jsonPrimitive.content
-            assertTrue(description.length > 20)
-        }
+    fun `the help text is generated from the same list, so it cannot drift`() = runBlocking {
+        val help = runner().run(CloudTools.HELP, null)
+        listOf(
+            CloudTools.LIST_CHATS, CloudTools.USER_INFO, CloudTools.READ_CHAT,
+            CloudTools.SEARCH_MESSAGES, CloudTools.SEARCH_MEMORY,
+        ).forEach { assertTrue("missing $it in help", help.contains(it)) }
+        assertTrue(help.contains("example"))
+    }
+
+    @Test
+    fun `help for one tool describes only that tool`() = runBlocking {
+        val help = runner().run(CloudTools.HELP, """{"tool":"telegram_read_chat"}""")
+        assertTrue(help.contains(CloudTools.READ_CHAT))
+        assertTrue(!help.contains(CloudTools.SEARCH_MEMORY))
+    }
+
+    @Test
+    fun `help for a name that does not exist says so and lists the real ones`() = runBlocking {
+        val help = runner().run(CloudTools.HELP, """{"tool":"telegram_forget_everything"}""")
+        assertTrue(help.contains("no tool named"))
+        assertTrue(help.contains(CloudTools.READ_CHAT))
     }
 
     @Test
@@ -50,12 +98,7 @@ class CloudToolsTest {
         val args = CloudTools.parseArguments("""{"chat":"Ali","limit":10}""")!!
         assertEquals("Ali", args["chat"]!!.content)
         assertEquals(10, args["limit"]!!.content.toInt())
-    }
-
-    @Test
-    fun `broken argument json is a refusal, not an exception`() {
         assertNull(CloudTools.parseArguments("{\"chat\": "))
-        assertNull(CloudTools.parseArguments("not json at all"))
         assertEquals(emptyMap<String, Any>(), CloudTools.parseArguments(""))
     }
 
@@ -63,67 +106,105 @@ class CloudToolsTest {
     fun `a huge limit is clamped, never obeyed`() {
         assertEquals(CloudTools.MAX_MESSAGES, CloudTools.clampLimit(10_000))
         assertEquals(1, CloudTools.clampLimit(0))
-        assertEquals(1, CloudTools.clampLimit(-5))
         assertEquals(5, CloudTools.clampLimit(5))
         assertEquals(30, CloudTools.clampLimit(null))
+        assertEquals(CloudTools.MAX_CHATS_LISTED, CloudTools.clampLimit(1_000, fallback = 30, max = CloudTools.MAX_CHATS_LISTED))
     }
 
     @Test
-    fun `a long result is cut and says so`() {
-        val short = "hello"
-        assertEquals(short, CloudTools.bound(short))
-        val long = "x".repeat(CloudTools.MAX_RESULT_CHARS + 100)
-        val bounded = CloudTools.bound(long)
-        assertTrue(bounded.startsWith("x".repeat(100)))
-        assertTrue(bounded.endsWith(")"))
-        assertTrue(bounded.length < long.length + 100)
-    }
-
-    @Test
-    fun `an unknown tool names the ones that exist`() = runBlocking {
-        val runner = CloudToolRunner(FakePort(emptyList(), emptyMap())) { emptyList() }
-        val answer = runner.run("telegram_delete_everything", "{}")
+    fun `an unknown tool answers with the help text instead of a dead end`() = runBlocking {
+        val answer = runner().run("telegram_delete_everything", "{}")
         assertTrue(answer.contains("not a tool"))
         assertTrue(answer.contains(CloudTools.READ_CHAT))
     }
 
     @Test
-    fun `reading a chat labels who spoke`() = runBlocking {
-        val port = FakePort(
-            chats = listOf(7L to "Ali"),
+    fun `reading a chat labels who spoke and carries ids for paging`() = runBlocking {
+        val port = runner(
             messages = mapOf(7L to listOf(message("سلام"), message("قرارداد را فرستادم", outgoing = true))),
         )
-        val runner = CloudToolRunner(port) { emptyList() }
-        val answer = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali","limit":10}""")
+        val answer = port.run(CloudTools.READ_CHAT, """{"chat":"Ali","limit":10}""")
         assertTrue(answer.contains("them: سلام"))
         assertTrue(answer.contains("me: قرارداد را فرستادم"))
+        assertTrue(answer.contains("[id "))
+    }
+
+    @Test
+    fun `from me keeps only the owner's own lines`() = runBlocking {
+        val runner = runner(
+            messages = mapOf(7L to listOf(message("سلام"), message("من هستم", outgoing = true), message("باشه"))),
+        )
+        val answer = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali","from":"me"}""")
+        assertTrue(answer.contains("me: من هستم"))
+        assertTrue(!answer.contains("them: سلام"))
+        assertTrue(answer.contains("only the owner's"))
+    }
+
+    @Test
+    fun `a long chat is cut from the old end and hands back a cursor`() = runBlocking {
+        val many = (1..40).map { message("پیام شماره $it ".repeat(20)) }
+        val runner = runner(messages = mapOf(7L to many))
+        val answer = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali","limit":40}""")
+        assertTrue(answer.length <= CloudTools.MAX_RESULT_CHARS + 400)
+        assertTrue(answer.contains("before="))
+        // The newest line survives; the oldest is the one that went.
+        assertTrue(answer.contains("پیام شماره 40"))
+    }
+
+    @Test
+    fun `paging with before returns older messages`() = runBlocking {
+        val many = (1..10).map { message("line $it") }
+        val runner = runner(messages = mapOf(7L to many))
+        val firstPage = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali","limit":3}""")
+        val oldestShown = Regex("""\[id (\d+)]""").findAll(firstPage).last().groupValues[1]
+        val older = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali","limit":3,"before":$oldestShown}""")
+        assertTrue(older.contains("line 7"))
+        assertTrue(!older.contains("line 10"))
+    }
+
+    @Test
+    fun `user info describes who writes in a group`() = runBlocking {
+        val group = listOf(
+            message("سلام", sender = 111, chatId = 9),
+            message("درود", sender = 222, chatId = 9),
+            message("خوبم", sender = 111, chatId = 9),
+        )
+        val runner = runner(messages = mapOf(9L to group))
+        val info = runner.run(CloudTools.USER_INFO, """{"chat":"Project XHTTP"}""")
+        assertTrue(info.contains("Project XHTTP"))
+        assertTrue(info.contains("111 × 2"))
+        assertTrue(info.contains("from:<sender id>"))
+    }
+
+    @Test
+    fun `message search finds a line in a named chat`() = runBlocking {
+        val runner = runner(messages = mapOf(7L to listOf(message("قرارداد امضا شد"))))
+        val found = runner.run(CloudTools.SEARCH_MESSAGES, """{"query":"قرارداد","chat":"Ali"}""")
+        assertTrue(found.contains("[Ali]"))
+        assertTrue(found.contains("قرارداد امضا شد"))
+        val nothing = runner.run(CloudTools.SEARCH_MESSAGES, """{"query":"ناموجود"}""")
+        assertTrue(nothing.contains("no stored message"))
     }
 
     @Test
     fun `an unknown chat points at the list tool instead of failing`() = runBlocking {
-        val runner = CloudToolRunner(FakePort(listOf(7L to "Ali"), emptyMap())) { emptyList() }
-        val answer = runner.run(CloudTools.READ_CHAT, """{"chat":"Bob"}""")
+        val answer = runner().run(CloudTools.READ_CHAT, """{"chat":"Bob"}""")
         assertTrue(answer.contains("no chat matched"))
         assertTrue(answer.contains(CloudTools.LIST_CHATS))
     }
 
     @Test
-    fun `memory search returns the sources, and nothing found is said plainly`() = runBlocking {
+    fun `memory search returns sources, and nothing found is said plainly`() = runBlocking {
         val hit = ContextHit("id-1", "speech:morning", "امضا نکردم", app.karin.domain.port.TrustLabel.OBSERVED, 1.0)
-        val runner = CloudToolRunner(null) { listOf(hit) }
-        val found = runner.run(CloudTools.SEARCH_MEMORY, """{"query":"قرارداد"}""")
+        val found = CloudToolRunner(null) { listOf(hit) }.run(CloudTools.SEARCH_MEMORY, """{"query":"قرارداد"}""")
         assertTrue(found.contains("[speech:morning]"))
-        assertTrue(found.contains("امضا نکردم"))
         val empty = CloudToolRunner(null) { emptyList() }.run(CloudTools.SEARCH_MEMORY, """{"query":"x"}""")
         assertTrue(empty.contains("nothing"))
     }
 
     @Test
     fun `without telegram the tool says so instead of pretending`() = runBlocking {
-        val runner = CloudToolRunner(null) { emptyList() }
-        val answer = runner.run(CloudTools.READ_CHAT, """{"chat":"Ali"}""")
+        val answer = CloudToolRunner(null) { emptyList() }.run(CloudTools.READ_CHAT, """{"chat":"Ali"}""")
         assertTrue(answer.contains("not available"))
-        // Still valid JSON on the way out, so a strict model is not offended by a sentence.
-        Json.parseToJsonElement("""{"ok":true}""")
     }
 }

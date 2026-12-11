@@ -665,3 +665,21 @@ tests from D-093.
 D-099 claimed tool calling was "next" while the owner's request was treated as a preference to be argued with. It
 was not a preference; it was a requirement I had mis-stated. The record is corrected here rather than silently
 rewritten: the switch exists because he asked for one, not because the capability was ever forbidden.
+
+### M1.40 — help, user info, filters, and paging (2026-12-11)
+
+* **`CloudTools`** rebuilt around a `catalogue` of six `ToolDef`s: `karin_help`, `telegram_list_chats`,
+  `telegram_user_info`, `telegram_read_chat`, `telegram_search_messages`, `memory_search`. Schemas, help text and
+  dispatch all generated from the same list; `describeArgs` renders required/optional from the schema itself.
+* **`read_chat`** gained `from` (`"me"` or a numeric sender id) and `before` (cursor), trims dropped lines from
+  the old end, and returns a `before=<oldest id>` hint whenever more exist.
+* **`TelegramReadPort`** (interface) now exposes `chats`, `stored`, `page(chatId, limit, beforeId, fromSelf,
+  fromSender, download)` and `search(query, chatId, limit)`; `TelegramToolPort` implements them over the
+  encrypted store with one bounded download for a chat that was never opened.
+* **The prompt states the tools up front** (`ChatEngine.systemPrompt(..., toolsNote = true)`, only on the tool
+  path): one short sentence naming the five abilities plus "call `karin_help` if unsure", so the first round rarely
+  needs the help call; the full schemas still come with the request.
+* **D-080 is kept:** `TelegramToolPort` only exposes chats in the owner's selection — unless he has not selected
+  any, in which case everything stored is reachable rather than nothing.
+* **Tests:** 16 `CloudToolsTest` cases, including help-drift (every tool appears in help), single-tool help, a
+  wrong tool name, `from:"me"`, paging with a real cursor, group sender counts, and search-with-no-hits.

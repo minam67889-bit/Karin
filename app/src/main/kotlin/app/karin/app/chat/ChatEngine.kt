@@ -27,9 +27,11 @@ class ChatEngine(
     private val retriever: ContextRetriever = ContextRetriever.Empty,
     /**
      * The same port, answered by a cloud endpoint (D-093). Null when the app was built without one, so a
-     * missing cloud never becomes a crash — [streamCloud] says so in words instead.
+     * missing cloud never becomes a crash — [streamCloud] says so in words instead. The concrete type is
+     * deliberate: only the cloud engine speaks the tool protocol (D-100), and the on-device engine does not
+     * implement it, so typing this as the port would have made the tool call unreachable at compile time.
      */
-    private val cloud: app.karin.domain.port.LlmEngine? = null,
+    private val cloud: CloudLlmEngine? = null,
 ) {
     data class Stats(val promptTokens: Int, val completionTokens: Int)
 
@@ -116,6 +118,7 @@ class ChatEngine(
         coreCards: List<Card>,
         pinned: List<ContextHit>,
         maxTokens: Int = 700,
+        toolsNote: Boolean = false,
     ): PromptRequest = buildRequest(
         conversation = conversation,
         userText = userText,
@@ -125,6 +128,7 @@ class ChatEngine(
         maxTokens = maxTokens,
         onDevice = false,
         pinned = pinned,
+        toolsNote = toolsNote,
     )
 
     /** One non-streaming round: prose, or a request for tools the phone must run. */
@@ -148,6 +152,7 @@ class ChatEngine(
         maxTokens: Int,
         onDevice: Boolean,
         pinned: List<ContextHit> = emptyList(),
+        toolsNote: Boolean = false,
     ): PromptRequest {
         val history = ArrayDeque<StoredMessage>()
         var used = 0
@@ -157,7 +162,7 @@ class ChatEngine(
             history.addFirst(message)
         }
         return PromptRequest(
-            system = systemPrompt(conversation, onDevice),
+            system = systemPrompt(conversation, onDevice, toolsNote),
             blocks = buildContext(coreCards, userText, pinned),
             history = history.map {
                 Turn(
@@ -219,7 +224,11 @@ class ChatEngine(
      * cloud model that sentence was simply false, and a false premise is the cheapest way to get a
      * confidently wrong answer about the app itself.
      */
-    private fun systemPrompt(conversation: Conversation, onDevice: Boolean): String = buildString {
+    private fun systemPrompt(
+        conversation: Conversation,
+        onDevice: Boolean,
+        toolsNote: Boolean = false,
+    ): String = buildString {
         append("You are Karin, the personal assistant of the person writing to you. ")
         append(
             if (onDevice) {
@@ -235,6 +244,17 @@ class ChatEngine(
                 "never translate their words into a third language. Use the retrieved context below when it " +
                 "is relevant; if it is not, say so plainly instead of inventing details.",
         )
+        if (toolsNote) {
+            // Said up front so the first round rarely needs the help call (D-101) — but the tools themselves are
+            // listed in the request, and `karin_help` describes them in full, so this block stays short.
+            append(
+                " Tools are available: you can list the owner's Telegram chats, read one chat's messages " +
+                    "(filtered to their own messages or to one sender), search stored messages, look up a chat's " +
+                    "details, and search their memory. The phone runs these, not you; nothing is sent or " +
+                    "changed. Call `karin_help` if you are unsure of a tool's exact arguments, and never say " +
+                    "you have no access without trying a tool first.",
+            )
+        }
     }
 
     companion object {
