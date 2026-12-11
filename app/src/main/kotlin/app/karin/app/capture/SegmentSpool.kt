@@ -30,6 +30,13 @@ data class SegmentRecord(
      * is visible — a silent disappearance would look like the recorder never heard anything.
      */
     val audioExpired: Boolean = false,
+    /**
+     * How many transcription passes have tried and failed on this segment (D-089).
+     *
+     * Without it a segment that whisper cannot read is retried forever: every pass spends minutes on it,
+     * the pending count never falls, and the owner sees "it never converts anything" without a reason.
+     */
+    val failedAttempts: Int = 0,
 )
 
 /**
@@ -97,8 +104,39 @@ class SegmentSpool(
         return true
     }
 
-    /** Segments that still have audio and no text; expired ones cannot be transcribed any more. */
-    fun pendingTranscription(): List<SegmentRecord> = list().filter { !it.transcribed && !it.audioExpired }
+    /**
+     * Segments that still have audio and no text; expired and repeatedly-failed ones are excluded, so the
+     * queue stops burning minutes on audio it cannot read (D-089).
+     */
+    fun pendingTranscription(): List<SegmentRecord> =
+        list().filter { !it.transcribed && !it.audioExpired && it.failedAttempts < MAX_ATTEMPTS }
+
+    /** Gives up on a segment after repeated failures, keeping the record so the gap stays visible. */
+    fun markAttemptFailed(id: String) {
+        val all = list()
+        val record = all.firstOrNull { it.id == id } ?: return
+        if (record.failedAttempts >= MAX_ATTEMPTS) return
+        store.write(index, serializer, all.map { if (it.id == id) it.copy(failedAttempts = it.failedAttempts + 1) else it })
+    }
+
+    /** The audio file is gone or unreadable: park it immediately instead of retrying it forever. */
+    fun markUnreadable(id: String) {
+        val all = list()
+        if (all.none { it.id == id }) return
+        store.write(index, serializer, all.map { if (it.id == id) it.copy(failedAttempts = MAX_ATTEMPTS) else it })
+    }
+
+    /** The owner asks for another try: every failure counter goes back to zero. */
+    fun retryFailed(): Int {
+        val all = list()
+        val stuck = all.count { it.failedAttempts > 0 && !it.transcribed }
+        if (stuck == 0) return 0
+        store.write(index, serializer, all.map { if (it.transcribed) it else it.copy(failedAttempts = 0) })
+        return stuck
+    }
+
+    /** Segments the owner would have transcribed but which are now parked as unreadable. */
+    fun parkedCount(): Int = list().count { !it.transcribed && !it.audioExpired && it.failedAttempts >= MAX_ATTEMPTS }
 
     /** Deletes the audio and the record together — a record without its PCM is a lie in the list. */
     fun delete(id: String) {
@@ -136,4 +174,9 @@ class SegmentSpool(
     fun totalBytes(): Long = audioDir.listFiles()?.sumOf { it.length() } ?: 0L
 
     fun speakMillis(): Long = list().sumOf { it.endMs - it.startMs }
+
+    companion object {
+        /** Three strikes, then the segment is parked and the UI offers a retry (D-089). */
+        const val MAX_ATTEMPTS = 3
+    }
 }

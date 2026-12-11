@@ -77,6 +77,8 @@ class TranscriptionQueue(
         val windows: Int = 0,
         val freeHeapMb: Int = 0,
         val loadFailures: Int = 0,
+        /** Segments parked after repeated failures; they need the owner's "retry" to come back (D-089). */
+        val parked: Int = 0,
     )
 
     fun pendingCount(): Int = spool.pendingTranscription().size
@@ -122,9 +124,23 @@ class TranscriptionQueue(
             return _state.value
         }
 
-        val windows = coalescer.windows(spool.pendingTranscription(), config).take(maxWindows)
+        val coalesced = coalescer.coalesce(spool.pendingTranscription(), config)
+        // Audio that cannot be read must stop being "pending" the moment we know, or every pass spends
+        // its minutes on the same unreadable files (D-089).
+        coalesced.unreadable.forEach { id ->
+            spool.markUnreadable(id)
+            DiagnosticLog.error("SPEECH", "segment audio unreadable, parked", null, "segment" to id)
+        }
+        val windows = coalesced.windows.take(maxWindows)
         if (windows.isEmpty()) {
-            _state.value = Progress(pending = 0, phase = "idle", message = "nothing to transcribe", model = asrModel.fileName)
+            _state.value = Progress(
+                pending = pendingCount(),
+                phase = "idle",
+                parked = spool.parkedCount(),
+                model = asrModel.fileName,
+                message = if (coalesced.unreadable.isEmpty()) "nothing to transcribe"
+                else "${coalesced.unreadable.size} segment(s) had no readable audio and are parked",
+            )
             return _state.value
         }
 
@@ -183,6 +199,10 @@ class TranscriptionQueue(
         for (window in windows) store.enqueue(job(window.key))
         val byKey = windows.associateBy { it.key }
         val errors = mutableListOf<String>()
+        // Which windows whisper could not read, and which ones it did — a strike only counts if the
+        // window never produced text (a retry that succeeds must not park the audio) (D-089).
+        val failedKeys = mutableSetOf<String>()
+        val doneKeys = mutableSetOf<String>()
 
         var done = 0
         var failed = 0
@@ -197,6 +217,7 @@ class TranscriptionQueue(
                         language = config.languageHint,
                     )
                     val transcript = result.getOrElse { cause ->
+                        failedKeys += window.key
                         errors += (cause.message ?: cause::class.simpleName ?: "whisper failed")
                         DiagnosticLog.error(
                             "SPEECH", "window failed",
@@ -209,6 +230,7 @@ class TranscriptionQueue(
                         .replace(Regex("\\s+"), " ")
                         .trim()
                     if (text.isEmpty()) {
+                        failedKeys += window.key
                         errors += "whisper heard ${window.durationMs} ms of audio but produced no words"
                         error("no speech recognised")
                     }
@@ -232,6 +254,7 @@ class TranscriptionQueue(
                         ),
                     )
                     // Every segment in the window is now text; the audio can go with it.
+                    doneKeys += window.key
                     window.ids.forEach { spool.markTranscribed(it, detected) }
                     runCatching { semantic?.embedOne("speech:${window.key}", text) }
                 },
@@ -254,6 +277,12 @@ class TranscriptionQueue(
             }
         }
 
+        // One strike per window that ended without text; after SegmentSpool.MAX_ATTEMPTS the audio is
+        // parked and the Record tab offers a retry instead of spending minutes on it every pass.
+        (failedKeys - doneKeys).forEach { key ->
+            byKey[key]?.ids?.forEach { spool.markAttemptFailed(it) }
+        }
+
         val progress = Progress(
             running = false,
             done = done,
@@ -267,6 +296,7 @@ class TranscriptionQueue(
             loadFailures = loadFailures,
             error = errors.firstOrNull(),
             errorAtMs = if (errors.isEmpty()) 0 else System.currentTimeMillis(),
+            parked = spool.parkedCount(),
             message = when {
                 failed > 0 && done == 0 -> "whisper could not read ${failed} window(s)"
                 failed > 0 -> "$done transcribed, $failed failed"

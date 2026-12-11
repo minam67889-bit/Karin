@@ -28,10 +28,18 @@ data class TranscriptionSettings(
             "This is a personal recording; the conversation may switch between Persian and English.",
     /** Windows shorter than this are merged with their neighbours before whisper sees them. */
     val minWindowMs: Int = 3_000,
-    /** Upper bound: whisper decodes in 30 s chunks, so a window never exceeds that. */
-    val maxWindowMs: Int = 25_000,
-    /** Two, not four: four threads decode faster and heat the phone; the queue is not in a hurry. */
-    val threads: Int = 2,
+    /**
+     * Upper bound on one decode (D-089). 25 s was too much: a single window then took minutes on two
+     * threads, looked hung, and one failure cost the whole pass. 12 s halves the worst case and keeps
+     * the queue responsive.
+     */
+    val maxWindowMs: Int = 12_000,
+    /**
+     * Four, not two (D-089). Two threads were chosen to be gentle, but the measured effect was the same
+     * heat for twice the wall-clock time — more time at full CPU, more of the phone warm, and the owner
+     * waiting. Four finishes sooner and lets the phone cool sooner.
+     */
+    val threads: Int = 4,
     /** Gaps larger than this are treated as separate utterances, not as one window. */
     val maxGapMs: Int = 1_500,
 ) {

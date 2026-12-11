@@ -147,6 +147,13 @@ fun CaptureScreen(controller: CaptureController) {
                     KeyValue("Elapsed", "${elapsed}s")
                 }
                 KeyValue("This pass", "done ${transcription.done} · failed ${transcription.failed}")
+                if (controller.parked > 0) {
+                    KeyValue("Parked after 3 tries", controller.parked.toString())
+                    TextButton(onClick = { controller.retryParked() }) {
+                        Text("Try the parked ones again")
+                    }
+                    Hint("These were attempted three times and gave nothing readable; their audio is still on disk.")
+                }
                 controller.transcriptionMessage?.let { Hint(it) }
                 transcription.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -173,6 +180,24 @@ fun CaptureScreen(controller: CaptureController) {
                         )
                     }
                 }
+
+                Text("Speed", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (controller.fastProfile) {
+                        Button(onClick = { controller.setFastMode(true) }) { Text("Fast · 12 s · 4 threads") }
+                    } else {
+                        OutlinedButton(onClick = { controller.setFastMode(true) }) { Text("Fast · 12 s · 4 threads") }
+                    }
+                    if (!controller.fastProfile) {
+                        Button(onClick = { controller.setFastMode(false) }) { Text("Careful") }
+                    } else {
+                        OutlinedButton(onClick = { controller.setFastMode(false) }) { Text("Careful") }
+                    }
+                }
+                Hint(
+                    "Fast halves the worst-case wait for one window and finishes before the phone gets as warm; " +
+                        "Careful uses fewer threads for longer, which is only worth it on a charger.",
+                )
 
                 Text("Whisper language", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

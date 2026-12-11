@@ -41,6 +41,14 @@ class CaptureController(
     var transcriptCount by mutableStateOf(session.transcripts.list().size)
         private set
 
+    /** Segments parked after three failed attempts: the ones that used to look "dropped" (D-089). */
+    var parked by mutableStateOf(session.segments.parkedCount())
+        private set
+
+    /** True when the current settings are the fast profile (12 s windows, four threads). */
+    val fastProfile: Boolean
+        get() = settings.threads >= 4 && settings.maxWindowMs <= 12_000
+
     val transcriptionProgress = session.transcription.state
 
     var transcriptionMessage by mutableStateOf<String?>(null)
@@ -79,6 +87,7 @@ class CaptureController(
         pendingTranscription = session.transcription.pendingCount()
         transcriptCount = session.transcripts.list().size
         settings = session.transcriptionSettings.get()
+        parked = session.segments.parkedCount()
         storageBytes = session.segments.totalBytes()
         speechMillis = session.segments.speakMillis()
     }
@@ -168,6 +177,26 @@ class CaptureController(
     }
 
     fun transcribe() = transcribeNow()
+
+    /**
+     * Speed profile. "Fast" is 12 s windows on four threads; "Careful" is 25 s on two. The labels say what
+     * changes, because "speed vs battery" is the only real trade-off this queue has (D-089).
+     */
+    fun setFastMode(fast: Boolean) {
+        session.transcriptionSettings.update {
+            if (fast) it.copy(maxWindowMs = 12_000, threads = 4) else it.copy(maxWindowMs = 25_000, threads = 2)
+        }
+        settings = session.transcriptionSettings.get()
+        message = if (fast) "fast profile: 12 s windows, 4 threads" else "careful profile: 25 s windows, 2 threads"
+    }
+
+    /** Gives the parked segments another chance — the button that answers "why did these never convert?". */
+    fun retryParked() {
+        val count = session.segments.retryFailed()
+        parked = session.segments.parkedCount()
+        refresh()
+        message = if (count == 0) "nothing was parked" else "$count segment(s) will be tried again"
+    }
 
     /** Clears the counters and the message so the next pass starts from zero. */
     fun clearProgress() {

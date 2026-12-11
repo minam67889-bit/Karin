@@ -29,15 +29,29 @@ class SegmentCoalescer(private val spool: SegmentSpool) {
         val key: String get() = ids.firstOrNull() ?: "window"
     }
 
-    fun windows(segments: List<SegmentRecord>, settings: TranscriptionSettings): List<Window> {
-        if (segments.isEmpty()) return emptyList()
+    /**
+     * What one pass should attempt, plus the ids whose audio could not be read at all (D-089).
+     *
+     * The unreadable list used to be dropped on the floor: [build] returned null, the window vanished,
+     * and those segments stayed "pending" forever — re-read and re-dropped on every pass while the
+     * pending counter never fell. Now the caller can park them and say so.
+     */
+    data class Coalesced(val windows: List<Window>, val unreadable: List<String>)
+
+    fun windows(segments: List<SegmentRecord>, settings: TranscriptionSettings): List<Window> =
+        coalesce(segments, settings).windows
+
+    fun coalesce(segments: List<SegmentRecord>, settings: TranscriptionSettings): Coalesced {
+        if (segments.isEmpty()) return Coalesced(emptyList(), emptyList())
         val ordered = segments.sortedBy { it.startMs }
         val out = mutableListOf<Window>()
+        val unreadable = mutableListOf<String>()
         var group = mutableListOf<SegmentRecord>()
 
         fun flush() {
             if (group.isEmpty()) return
-            build(group)?.let { out += it }
+            val built = build(group)
+            if (built != null) out += built else unreadable += group.map { it.id }
             group = mutableListOf()
         }
 
@@ -62,7 +76,7 @@ class SegmentCoalescer(private val spool: SegmentSpool) {
             if (groupDuration(group) >= settings.minWindowMs) flush()
         }
         flush()
-        return out
+        return Coalesced(out, unreadable)
     }
 
     private fun groupDuration(group: List<SegmentRecord>): Long =
@@ -80,7 +94,10 @@ class SegmentCoalescer(private val spool: SegmentSpool) {
             total += pcm.size
         }
         if (total == 0) return null
-        val merged = ShortArray(total)
+        // 0.5 s at 16 kHz. Whisper refuses clips shorter than 250 ms outright, and a punctuation-length
+        // gap can leave a real utterance that short; padding with silence is better than failing it.
+        val floor = (rate / 2).coerceAtLeast(1)
+        val merged = ShortArray(maxOf(total, floor))
         var at = 0
         for (chunk in chunks) {
             chunk.copyInto(merged, at)

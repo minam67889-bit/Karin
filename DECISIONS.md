@@ -672,3 +672,35 @@ Android drops `Log.d` in release builds; the screenshot shows a label, not a cau
 **Consequence.** A screenshot of the log, or one pasted copy, now contains enough to distinguish "no audio
 was recorded", "the model did not open", "the model opened and produced no words" and "the pass was
 cancelled" — the four cases that were indistinguishable for three rounds.
+
+## D-089 — Whisper stopped pretending everything was fine: bounded windows, parked audio, honest speed
+
+**Problem (the owner).** "It is slow, in most cases the audio is dropped and never converted, English and
+Persian alike, and it makes the phone hot." All four were true and three of them were our fault, not
+whisper's:
+
+1. a window up to 25 s on two threads could take minutes, which looks exactly like a hang;
+2. audio whose PCM could not be read was dropped **silently** by the coalescer — the window vanished, the
+   segments stayed "pending" for ever, and every pass re-did the same work;
+3. a window whisper refused was retried on every pass with no limit, so the same unreadable 10 s cost
+   minutes, again and again, with nothing to show;
+4. two threads decoded *slower* while the phone stayed warm for longer — the "gentle" setting was the
+   hotter one in wall-clock terms.
+
+**Decision.**
+* **Windows are 12 s, not 25**, on **four** threads. A single decode is bounded, a failure costs a bounded
+  amount, and the pass ends sooner than the phone cools down.
+* **Nothing is dropped silently.** `SegmentCoalescer.coalesce()` returns the windows *and* the ids whose
+  audio could not be read; those are parked immediately and counted.
+* **A strike is counted per window** that ended without text, and after `SegmentSpool.MAX_ATTEMPTS` (3) the
+  segment is **parked**: excluded from `pendingTranscription()`, still on disk, visible as a number, with a
+  **"Try the parked ones again"** button that resets the counters.
+* **Speed is a choice the owner can see**: "Fast · 12 s · 4 threads" or "Careful · 25 s · 2 threads", with
+  the trade-off printed next to the buttons.
+* Every decision above is logged (`SPEECH` area) so the next report comes with numbers.
+
+**What this does not fix.** Whisper on a phone is still a background chore, not dictation: it costs
+seconds per minute of speech and it will always be the hottest thing the app does. If that is not
+acceptable, the honest options are a streaming offline engine (Vosk/sherpa-onnx, small models, low heat) or
+a cloud recogniser (fast and accurate, but the audio leaves the phone). That is a product decision, not a
+tuning one.
