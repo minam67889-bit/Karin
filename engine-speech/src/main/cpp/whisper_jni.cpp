@@ -19,28 +19,6 @@
 
 namespace {
 
-void append_escaped(std::string& out, const char* text) {
-    if (!text) return;
-    for (const char* p = text; *p; ++p) {
-        const unsigned char c = static_cast<unsigned char>(*p);
-        switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n";  break;
-            case '\r': out += "\\r";  break;
-            case '\t': out += "\\t";  break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out += static_cast<char>(c);   // UTF-8 passes through untouched
-                }
-        }
-    }
-}
-
 std::string to_std(JNIEnv* env, jstring value) {
     if (!value) return {};
     const char* raw = env->GetStringUTFChars(value, nullptr);
@@ -146,25 +124,28 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
 
     if (whisper_full(ctx, params, pcm.data(), count) != 0) return nullptr;
 
-    std::string json = "{\"lang\":\"";
-    const char* lang = whisper_lang_str(whisper_full_lang_id(ctx));
-    append_escaped(json, lang ? lang : "?");
-    json += "\",\"segments\":[";
-
-    const int n = whisper_full_n_segments(ctx);
+    // One record per line, tab-separated, no parser needed on the Kotlin side (D-098).
+    //
+    // This used to be JSON. On the phone it failed to parse — twice in a row, on both windows — with
+    // "Expected end of the object or comma at offset 70" pointing at a byte that was part of perfectly valid
+    // JSON. Rather than guess which layer mangled it (escapes, R8, the JNI string path), the transport is now
+    // line-and-tab: the first line is `lang\t<code>`, every following line is
+    // `t0\tt1\tlogprob\tnspeech\ttext`. Tabs and newlines inside the text are replaced by spaces, which costs
+    // nothing: a transcript is one line, and the UI already flattens it.
+    std::string out;
+    out += "lang\t";
+    out += (lang ? lang : "?");
+    out += "\n";
     for (int i = 0; i < n; ++i) {
-        if (i > 0) json += ",";
-        json += "{\"t0\":";
-        json += std::to_string(whisper_full_get_segment_t0(ctx, i));
-        json += ",\"t1\":";
-        json += std::to_string(whisper_full_get_segment_t1(ctx, i));
-        json += ",\"text\":\"";
-        append_escaped(json, whisper_full_get_segment_text(ctx, i));
-        // Confidence, so "which of three decodes is better" can be answered by the model rather than by the
-        // length of the string (D-094). `plog` is whisper's own average log-probability for the segment —
-        // it collapses towards 0 when the model is guessing and towards -1 or worse when it is lost — and
-        // `nspeech` is the no-speech probability, which is how a hallucination over silence announces
-        // itself. Both are computed here because the values only exist inside whisper.
+        out += std::to_string(whisper_full_get_segment_t0(ctx, i));
+        out += "\t";
+        out += std::to_string(whisper_full_get_segment_t1(ctx, i));
+        out += "\t";
+        // Confidence, so "which of three decodes is better" can be answered by a number rather than by the
+        // length of the string (D-094). `logprob` is whisper's own average token log-probability for the
+        // segment — it collapses towards 0 when the model is guessing and towards -1 or worse when it is
+        // lost — and `nspeech` is the no-speech probability, which is how a hallucination over silence
+        // announces itself. Both are computed here because the values only exist inside whisper.
         float avg_logprob = 0.0f;
         const int n_tokens = whisper_full_n_tokens(ctx, i);
         int counted = 0;
@@ -176,18 +157,23 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
             }
         }
         avg_logprob = counted > 0 ? avg_logprob / counted : -10.0f;
-        char numbers[96];
-        std::snprintf(numbers, sizeof(numbers), ",\"logprob\":%.4f,\"nspeech\":%.4f",
-                      avg_logprob, whisper_full_get_segment_no_speech_prob(ctx, i));
-        json += numbers;
-        json += "}";
+        char numbers[64];
+        // Fixed six decimals, and a locale-proof conversion: a stray comma here would corrupt a record the
+        // same way the JSON path was corrupted.
+        std::snprintf(numbers, sizeof(numbers), "%.6f\t%.6f\t",
+                      static_cast<double>(avg_logprob),
+                      static_cast<double>(whisper_full_get_segment_no_speech_prob(ctx, i)));
+        out += numbers;
+        for (const char* ch = whisper_full_get_segment_text(ctx, i); ch && *ch; ++ch) {
+            out += (*ch == '\t' || *ch == '\n' || *ch == '\r') ? ' ' : *ch;
+        }
+        out += "\n";
     }
-    json += "]}";
 
-    jbyteArray out = env->NewByteArray(static_cast<jsize>(json.size()));
-    env->SetByteArrayRegion(out, 0, static_cast<jsize>(json.size()),
-                            reinterpret_cast<const jbyte*>(json.data()));
-    return out;
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(out.size()));
+    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(out.size()),
+                            reinterpret_cast<const jbyte*>(out.data()));
+    return bytes;
 #else
     (void)env; (void)handle; (void)samples; (void)threads; (void)languageHint; (void)initialPrompt;
     return nullptr;

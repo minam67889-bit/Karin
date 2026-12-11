@@ -2,13 +2,6 @@ package app.karin.engine.speech
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import java.io.File
 
 /**
@@ -61,33 +54,8 @@ class WhisperAsrEngine(
         if (handle != 0L) WhisperNative.free(handle)
     }
 
-    private fun parse(json: String, sampleRate: Int): Transcript {
-        val root = Json.parseToJsonElement(json).jsonObject
-        val detected = root["lang"]?.jsonPrimitive?.content
-        val segments = (root["segments"] as? JsonArray).orEmpty()
-        val mapped = segments.mapIndexedNotNull { index, element ->
-            val obj = element as? JsonObject ?: return@mapIndexedNotNull null
-            val t0 = obj["t0"]?.jsonPrimitive?.longOrNull ?: 0L
-            val t1 = obj["t1"]?.jsonPrimitive?.longOrNull ?: t0
-            val text = obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
-            if (text.isEmpty()) return@mapIndexedNotNull null
-            // Confidence comes from the JNI (D-094): average token log-probability and the no-speech
-            // probability. Without them, "which of three decodes is better" would be decided by length.
-            val logprob = obj["logprob"]?.jsonPrimitive?.doubleOrNull
-            val noSpeech = obj["nspeech"]?.jsonPrimitive?.doubleOrNull
-            TranscriptSegment(
-                index = index,
-                // whisper reports centiseconds.
-                range = TimeRange(startMs = t0 * 10, endMs = t1 * 10),
-                text = text,
-                language = detected,
-                confidence = logprob?.let { kotlin.math.exp(it) },
-                logprob = logprob,
-                noSpeechProb = noSpeech,
-            )
-        }
-        return Transcript(segments = mapped, language = detected, modelId = modelId + "@" + sampleRate + "Hz")
-    }
+    /** Delegated so the wire format has one owner and a test that does not need a model (D-098). */
+    private fun parse(json: String, sampleRate: Int): Transcript = WhisperWire.parse(json, sampleRate)
 
     companion object {
         const val REQUIRED_RATE: Int = 16_000

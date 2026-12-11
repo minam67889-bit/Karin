@@ -36,3 +36,6 @@ __pycache__/
 *.pyc
 .venv/
 server/karin-asr/.env
+
+# Local copies of the Cloudflare Worker carry the API key; never commit them (D-099).
+server/karin-worker*.js

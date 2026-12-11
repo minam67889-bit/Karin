@@ -29,3 +29,13 @@ download signature chain at runtime (M2), export file handling (M8), release sig
 | SF-13 | INFO | Build provenance: the released APK is produced by GitHub Actions from a commit SHA, with the SHA-256 published in the release notes. | **MITIGATED-IN-DESIGN** | Anyone can hash the downloaded asset and compare; the APK is debug-signed, so this is integrity evidence, not authenticity. |
 | SF-14 | MEDIUM | **Cleartext HTTP is now permitted** (`res/xml/network_security_config.xml`) so the app can reach the owner's speech server by IP (D-092). | **ACCEPTED WITH CONTROL** | The only HTTP client in the app is `RemoteAsrEngine`, and it exists only when the owner typed the address and the token; `NetworkPolicy.Purpose.SPEECH_SERVER` is the single switch that allows it. Audio to that server is not end-to-end encrypted — see KI-49; a domain + TLS removes the finding entirely, and the config file has a one-line switch for it. |
 | SF-15 | LOW | **A bearer token is stored on the device** (encrypted with the same key as everything else) and sent as a header. | **ACCEPTED** | Never logged (`DiagnosticLog` records host, bytes and duration only); compared in constant time on the server; the server refuses to start with an empty token. |
+
+## S-11 — the worker source carries a shared key, and a private key was uploaded (2026-12-11)
+
+* `karin-worker.js` defines `KARIN_KEY_DEFAULT` in source. Any copy of that file is a credential. The patched
+  copy lives at `server/karin-worker.patched.js` and is git-ignored; it is never committed, never attached to a
+  release, and its key should be rotated once because the file has passed through chat uploads.
+* A PEM private key (`aws-key.pem.txt`) also appeared in the uploads directory. It was not read, not copied into
+  the repository, and not used. Anything that has been uploaded or pasted should be treated as disclosed: rotate
+  it, and keep keys in the phone's encrypted store or in the platform's secret manager — never in a file that
+  travels.

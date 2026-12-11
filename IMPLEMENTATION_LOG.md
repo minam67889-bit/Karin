@@ -626,3 +626,17 @@ tests from D-093.
   inline editor, a "This is me" shortcut, and a header line reporting how often auto labels survived.
 * **Tests:** 8 `VoiceFeaturesTest` cases (unit vector, silence refused, short fragment refused, same tone
   identical, different tones apart, noise tolerated, merge keeps unit length, unusable comparison is zero).
+
+### M1.38 — the wire format, the sync storm, and the worker's tool half (2026-12-11)
+
+* **`whisper_jni.cpp`:** emits line-and-tab instead of JSON; control characters in text become spaces;
+  `append_escaped` deleted (unused, and its absence is the point).
+* **`WhisperWire`** (new, engine-speech): `parse`/`parseLines`/`parseJson`, skipping malformed records,
+  treating `nan`/`inf` as unknown, mapping centiseconds to milliseconds; `WhisperAsr.parse` delegates.
+* **`WhisperWireTest`** (new, 8 cases): two-segment payload, Persian with punctuation, tab inside text, broken
+  record, nan/inf, unknown language, legacy JSON, garbage.
+* **Telegram:** `TdRequests.getChat`; `TelegramEngine.fetch` loads the chat before asking for history;
+  `CHAT_NOT_FOUND` marks the chat finished and stops the retry loop; the login sync is capped at the twelve most
+  recent chats (or the owner's selection).
+* **Worker (`server/karin-worker.patched.js`, git-ignored):** tools/`tool_choice` forwarded, `tool` and
+  assistant-`tool_calls` history preserved, `tool_calls` and `finish_reason` returned in the JSON reply.

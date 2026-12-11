@@ -977,3 +977,63 @@ because the problem was contrast and hierarchy, not decoration.
 **Consequence.** Every existing screen inherits the new colours without being rewritten, which is what made this
 a one-file change instead of a redesign of five screens. Screens that carry their own palette (Telegram) keep it —
 it is the same palette, deliberately.
+
+## D-098 — the decoder's own output was unreadable, and a sync that asked the wrong question (2026-12-11)
+
+**Context.** The owner's log, first two windows after install: every transcription failed with
+`Unexpected JSON token at offset 70: Expected end of the object or comma at path: $` on payloads that were, on
+inspection, valid JSON (`{"lang":"en","segments":[{"t0":0,"t1":150,"text":" I'm going to go.,",…}]}`). The same
+log showed the first Telegram sync firing **300 `400 CHAT_NOT_FOUND` errors in 200 ms** and storing 0 messages,
+while two later per-chat fetches worked.
+
+**Decisions.**
+
+* **The wire format stops being JSON.** Line-and-tab (`lang\t…` then `t0\tt1\tlogprob\tnspeech\ttext`) has no
+  escaping, no library and no R8 interaction, and the parser is 40 lines that a unit test can pin. Tabs and
+  newlines inside a message become spaces. `WhisperWire` is a new object with 8 tests; it still reads the old
+  JSON payload, because an upgrade that cannot open yesterday's record is not an upgrade. The reason is stated
+  plainly in the code: the previous format failed on the phone, and which layer mangled it is not worth
+  establishing when the format can be made unfailable.
+* **`getChat` before `getChatHistory`.** TDLib answers `CHAT_NOT_FOUND` for a chat the client has not *loaded*,
+  even when the id came from our own store — that is the whole explanation for the startup storm. `fetch()` now
+  loads the chat first; a chat that still refuses is marked finished and logged once instead of being retried
+  three times per sync forever.
+* **The login sync stops trying to read the whole account.** With no explicit selection it now takes the twelve
+  most recent chats, not all one hundred. "Sync everything on start" is how a phone produces 300 errors and no
+  memory.
+
+**Consequence.** Transcription should produce text again — **unverified on the device** until the owner runs the
+next build (KI-60). The one thing this cannot fix is the model itself: `ggml-large-v3-turbo-q8_0` took
+**87 seconds per window** in that log, for 1–2 s of audio (KI-61).
+
+## D-099 — why the cloud model "had no access", and the first half of giving it some (2026-12-11)
+
+**Context.** The owner told the model to read his chat with a specific person; it answered that it has no access,
+and he concluded the private custom API should be enough. His `karin-worker.js` was then read line by line.
+
+**What was actually wrong** (three separate things, none of them privacy):
+
+1. **The app never offers the model anything to do.** `ChatController`/`CloudChat` send a system prompt, context
+   blocks, history and the question. No tool definitions, and no code path that would execute a call if the model
+   asked. `agent/` can execute tools, but it is not connected to the cloud path.
+2. **The worker throws tools away.** In `karin-worker.js`, `karinParams()` never sets `params.tools` (so schemas
+   are dropped), `karinMessages()` maps every non-assistant history entry — including `role:"tool"` — to plain
+   user text, and the non-streaming reply returns only `text`, discarding `m.tool_calls` that
+   `extractMessage()` already extracts.
+3. **A private API key has nothing to do with capability.** Privacy decides who may call the endpoint; it says
+   nothing about whether the model can see a Telegram chat. Only a tool bridge can, and the bridge has to run
+   where the data is: on the phone.
+
+**Decision (this half).** The worker is patched in three places — tools and `tool_choice` forwarded, `tool` and
+assistant-`tool_calls` history entries preserved, and `tool_calls` returned in the JSON reply with
+`finish_reason: "tool_calls"` — with the rule written into the code: **the worker forwards schemas and never
+executes anything.** Verified offline by extracting the three functions and running them under `node`: tools
+forwarded, tool history preserved verbatim.
+
+**Decision (next half).** The app side needs the loop: send tools → receive `tool_calls` → execute locally
+(`telegram.readChat`, `memory.search`) → send the results back → final answer. That is KI-53, and it is the next
+milestone rather than something to claim now.
+
+**Security.** The worker source contains a shared API key (`KARIN_KEY_DEFAULT`). The patched copy lives at
+`server/karin-worker.patched.js` and is **git-ignored**; the key must never enter this repository, and it should
+be rotated once, because the file has travelled through chat uploads.

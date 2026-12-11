@@ -261,9 +261,12 @@ class TelegramEngine(
         _busy.value = true
         var stored = 0
         try {
-            // Only the chats the owner picked reach the planner. `null` means "everything known",
-            // which is what the initial sync after login uses; the UI always passes a set.
-            val chatIds = chats?.toList() ?: store.chats().map { it.id }
+            // Only the chats the owner picked reach the planner. `null` means "whatever is in memory", capped at
+            // twelve: the login sync used to request all 100 known chats at once, which is 100 chats × 3
+            // attempts of refusals and a phone that looked broken (D-098).
+            val chatIds = chats?.toList()
+                ?: store.selectedChats().takeIf { it.isNotEmpty() }
+                ?: store.chats().take(12).map { it.id }
             if (chatIds.isEmpty()) {
                 log("no chat selected — refresh the chat list first")
                 return 0
@@ -328,6 +331,9 @@ class TelegramEngine(
         limit: Int,
         states: MutableMap<Long, ChatSyncState>,
     ): Int {
+        // Load the chat first (D-098). Without this the first sync of a resumed session asks for history of
+        // chats TDLib has not loaded yet and gets 400 CHAT_NOT_FOUND for every one of them.
+        client.send(parse(TdRequests.getChat(chatId)))
         val history = client.send(parse(TdRequests.getChatHistory(chatId, fromMessageId, limit)))
             ?: run {
                 states[chatId] = states.getValue(chatId).copy(consecutiveErrors = states.getValue(chatId).consecutiveErrors + 1)
@@ -343,6 +349,17 @@ class TelegramEngine(
             states[chatId] = if (floodSeconds != null) {
                 log("flood wait ${floodSeconds}s on chat $chatId")
                 current.copy(floodWaitUntilMs = System.currentTimeMillis() + floodSeconds * 1000)
+            } else if (message.contains("CHAT_NOT_FOUND", ignoreCase = true) ||
+                message.contains("Chat not found", ignoreCase = true)
+            ) {
+                // Not "retry": this chat is not reachable from this client (left, banned, or a stale id in our
+                // own file). Retrying it three times per sync is how a startup produced 300 errors and no text.
+                log("chat $chatId is not available to this account — skipped")
+                current.copy(
+                    recentSliceDone = true,
+                    fullyBackfilled = true,
+                    consecutiveErrors = 99,   // the planner gives up at 3; 99 keeps it out of every future sync
+                )
             } else {
                 log("chat $chatId error $code: $message")
                 current.copy(consecutiveErrors = current.consecutiveErrors + 1)
