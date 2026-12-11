@@ -25,6 +25,11 @@ class ChatEngine(
     private val models: ModelManager,
     /** Where the answer's evidence comes from: cards, transcripts, Telegram (D-073). */
     private val retriever: ContextRetriever = ContextRetriever.Empty,
+    /**
+     * The same port, answered by a cloud endpoint (D-093). Null when the app was built without one, so a
+     * missing cloud never becomes a crash — [streamCloud] says so in words instead.
+     */
+    private val cloud: app.karin.domain.port.LlmEngine? = null,
 ) {
     data class Stats(val promptTokens: Int, val completionTokens: Int)
 
@@ -58,6 +63,55 @@ class ChatEngine(
         maxTokens: Int = 512,
     ): Flow<Token> = flow {
         val budgetChars = maxOf(600, entry.contextSize * 3 - userText.length - maxTokens * 3)
+        val request = buildRequest(
+            conversation = conversation,
+            userText = userText,
+            coreCards = coreCards,
+            budgetChars = budgetChars,
+            template = runCatching { ChatTemplate.valueOf(entry.template) }.getOrDefault(ChatTemplate.CHATML),
+            maxTokens = maxTokens,
+            onDevice = true,
+        )
+        engine.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
+    }
+
+    /**
+     * The same question, asked of a cloud model (D-093).
+     *
+     * Deliberately identical in shape to [stream]: the conversation, the retrieved context and the
+     * history budget go through the same [buildRequest], so switching engines cannot silently change
+     * what the model is told. Only the budget differs — a hosted model has room for far more context
+     * than 4k tokens, and the owner's transcripts are the reason he wants an answer at all.
+     */
+    fun streamCloud(
+        conversation: Conversation,
+        userText: String,
+        coreCards: List<Card>,
+        maxTokens: Int = 512,
+    ): Flow<Token> = flow {
+        val remote = cloud ?: error("no cloud model is configured in this build")
+        val request = buildRequest(
+            conversation = conversation,
+            userText = userText,
+            coreCards = coreCards,
+            budgetChars = CLOUD_BUDGET_CHARS,
+            template = ChatTemplate.CHATML,
+            maxTokens = maxTokens,
+            onDevice = false,
+        )
+        remote.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
+    }
+
+    /** One place that decides what the model is told; both engines go through it. */
+    private suspend fun buildRequest(
+        conversation: Conversation,
+        userText: String,
+        coreCards: List<Card>,
+        budgetChars: Int,
+        template: ChatTemplate,
+        maxTokens: Int,
+        onDevice: Boolean,
+    ): PromptRequest {
         val history = ArrayDeque<StoredMessage>()
         var used = 0
         for (message in conversation.messages.asReversed()) {
@@ -65,9 +119,8 @@ class ChatEngine(
             if (used > budgetChars) break
             history.addFirst(message)
         }
-
-        val request = PromptRequest(
-            system = systemPrompt(conversation),
+        return PromptRequest(
+            system = systemPrompt(conversation, onDevice),
             blocks = buildContext(coreCards, userText),
             history = history.map {
                 Turn(
@@ -77,9 +130,8 @@ class ChatEngine(
             },
             user = userText,
             maxTokens = maxTokens,
-            template = runCatching { ChatTemplate.valueOf(entry.template) }.getOrDefault(ChatTemplate.CHATML),
+            template = template,
         )
-        engine.stream(request, EngineMode.INTERACTIVE).collect { emit(it) }
     }
 
     /**
@@ -110,13 +162,35 @@ class ChatEngine(
         return (pinned + extra).distinctBy { it.id }
     }
 
-    private fun systemPrompt(conversation: Conversation): String = buildString {
+    /**
+     * What the model is told it is — and it must be true, or the model will describe itself as something it
+     * is not. Before D-093 every prompt said "running entirely on this phone, no network, no cloud"; with a
+     * cloud model that sentence was simply false, and a false premise is the cheapest way to get a
+     * confidently wrong answer about the app itself.
+     */
+    private fun systemPrompt(conversation: Conversation, onDevice: Boolean): String = buildString {
+        append("You are Karin, the personal assistant of the person writing to you. ")
         append(
-            "You are Karin, a private assistant running entirely on this phone. " +
-                "No network, no cloud. Answer in the language the user writes in — Persian, English, " +
-                "or the same mix of both — and never translate their words into a third language. " +
-                "Use the retrieved context below when it is relevant; if it is not, say so plainly " +
-                "instead of inventing details.",
+            if (onDevice) {
+                "You run entirely on their phone: no network, no cloud, and nothing you are told leaves the " +
+                    "device. "
+            } else {
+                "You run on a server the owner controls; only what is written in this conversation reaches " +
+                    "it. Do not claim to be running on the phone. "
+            },
         )
+        append(
+            "Answer in the language the user writes in — Persian, English, or the same mix of both — and " +
+                "never translate their words into a third language. Use the retrieved context below when it " +
+                "is relevant; if it is not, say so plainly instead of inventing details.",
+        )
+    }
+
+    companion object {
+        /**
+         * How much of the conversation a cloud model gets. ~8k tokens of text; the endpoint trims further if
+         * it must, and a truncated history is visible in the answer rather than a silent context error.
+         */
+        const val CLOUD_BUDGET_CHARS: Int = 24_000
     }
 }

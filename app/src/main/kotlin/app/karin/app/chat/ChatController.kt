@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.karin.app.AppSession
+import app.karin.app.model.ModelEntry
 import app.karin.common.Ulid
 import app.karin.domain.port.FinishReason
 import app.karin.domain.port.Token
@@ -26,6 +27,22 @@ class ChatController(
 ) {
     /** Only chat models here; whisper files live in the same directory but are not promptable. */
     var models by mutableStateOf(session.models.byKind(app.karin.app.model.ModelKind.LLM)); private set
+
+    // ── the cloud model (D-093) ──────────────────────────────────────────────
+    /** What the owner typed; Compose state so a refresh cannot overwrite a half-typed key. */
+    var cloudUrl by mutableStateOf(session.cloudChat.get().url)
+        private set
+    var cloudKey by mutableStateOf(session.cloudChat.get().key)
+        private set
+    var cloudModel by mutableStateOf(session.cloudChat.get().model)
+        private set
+
+    /** What "Test cloud" said, in words. Null until it has been pressed once. */
+    var cloudStatus by mutableStateOf<String?>(null)
+        private set
+
+    /** True when answers come from the server instead of the phone. */
+    val usingCloud: Boolean get() = session.cloudChat.get().usable
 
     /** Labels of the records the last answer was built from (D-073). Empty means unsourced. */
     var sources by mutableStateOf<List<String>>(emptyList()); private set
@@ -95,12 +112,21 @@ class ChatController(
     }
 
     fun send(text: String) {
-        val entry = selectedModel ?: run { error = "Import a .gguf model first."; return }
-        // Refuse anything that is not a chat model by name *and* by kind (D-092). llama.cpp aborts on an
-        // embedding GGUF instead of returning an error, and an abort closes the app with no message.
-        if (entry.modelKind != app.karin.app.model.ModelKind.LLM) {
-            error = "${entry.fileName} is a ${entry.kind.lowercase()} file, not a chat model — open Models and change its kind"
-            return
+        val cloud = session.cloudChat.get()
+        val useCloud = cloud.usable
+        // The local model is only required when the local model is the one answering (D-093).
+        val entry: ModelEntry? = if (useCloud) null else selectedModel
+        if (!useCloud) {
+            val local = entry ?: run {
+                error = "Import a .gguf model first — or point Karin at a cloud model above."
+                return
+            }
+            // Refuse anything that is not a chat model by name *and* by kind (D-092). llama.cpp aborts on an
+            // embedding GGUF instead of returning an error, and an abort closes the app with no message.
+            if (local.modelKind != app.karin.app.model.ModelKind.LLM) {
+                error = "${local.fileName} is a ${local.kind.lowercase()} file, not a chat model — open Models and change its kind"
+                return
+            }
         }
         val conversation = current ?: run { newConversation(); current } ?: return
         if (text.isBlank() || busy) return
@@ -116,31 +142,46 @@ class ChatController(
         )
         session.chats.save(updated); current = updated; refresh()
 
-        busy = true; error = null; status = "loading model…"; streamingText = ""
+        busy = true; error = null
+        status = if (useCloud) "asking ${cloud.model}…" else "loading model…"
+        streamingText = ""
         job = scope.launch {
             // Reported inside the coroutine because retrieval is suspend once an embedding model is
             // involved (D-077); the list is exactly what the engine is about to be given.
             sources = runCatching {
                 session.retriever.retrieve(text, limit = 6).map { it.sourceLabel }.distinct()
             }.getOrDefault(emptyList())
-            val load = session.chatEngine.ensureLoaded(entry)
-            if (load.isFailure) {
-                busy = false; status = null
-                app.karin.app.diagnostic.DiagnosticLog.error(
-                    "CHAT", "chat model failed to load", load.exceptionOrNull(), "model" to entry.fileName,
-                )
-                error = "engine: ${load.exceptionOrNull()?.message}"
-                return@launch
+            if (useCloud) {
+                loadedModelId = "cloud:${cloud.model}"
+                status = "streaming from ${cloud.model}…"
+            } else {
+                val local = entry ?: return@launch
+                val load = session.chatEngine.ensureLoaded(local)
+                if (load.isFailure) {
+                    busy = false; status = null
+                    app.karin.app.diagnostic.DiagnosticLog.error(
+                        "CHAT", "chat model failed to load", load.exceptionOrNull(), "model" to local.fileName,
+                    )
+                    error = "engine: ${load.exceptionOrNull()?.message}"
+                    return@launch
+                }
+                loadedModelId = local.id
+                status = null
             }
-            loadedModelId = entry.id
-            status = null
             val started = System.currentTimeMillis()
             var completionTokens = 0
             val buffer = StringBuilder()
 
             try {
-                session.chatEngine
-                    .stream(entry, updated.copy(messages = updated.messages.dropLast(1)), text.trim(), session.cards.coreCards())
+                val history = updated.copy(messages = updated.messages.dropLast(1))
+                val stream = if (useCloud) {
+                    session.chatEngine.streamCloud(history, text.trim(), session.cards.coreCards())
+                } else {
+                    session.chatEngine.stream(
+                        requireNotNull(entry), history, text.trim(), session.cards.coreCards(),
+                    )
+                }
+                stream
                     .collect { token ->
                         when (token) {
                             is Token.Text -> {
@@ -175,7 +216,10 @@ class ChatController(
                         }
                     }
             } catch (t: Throwable) {
-                app.karin.app.diagnostic.DiagnosticLog.error("CHAT", "generation failed", t, "model" to entry.fileName)
+                app.karin.app.diagnostic.DiagnosticLog.error(
+                    "CHAT", "generation failed", t,
+                    "engine" to if (useCloud) "cloud:${cloud.model}" else (entry?.fileName ?: "?"),
+                )
                 error = "generation: ${t.message}"
             } finally {
                 busy = false
@@ -187,5 +231,57 @@ class ChatController(
         job?.cancel()
         busy = false
         status = "stopped"
+    }
+
+    // ── the cloud model (D-093) ──────────────────────────────────────────────
+
+    fun editCloudUrl(value: String) { cloudUrl = value }
+
+    fun editCloudKey(value: String) { cloudKey = value }
+
+    fun editCloudModel(value: String) { cloudModel = value }
+
+    /**
+     * Saves the address/key/model and switches the chat to the cloud — or back to the phone.
+     *
+     * A refused save leaves the old settings alone and says why: a half-typed key that silently replaced a
+     * working one would look exactly like "the cloud stopped working".
+     */
+    fun applyCloud(enabled: Boolean) {
+        val current = session.cloudChat.get()
+        val next = current.copy(
+            enabled = enabled,
+            url = cloudUrl.trim(),
+            key = cloudKey.trim(),
+            model = cloudModel.trim().ifBlank { "karin-chat" },
+        )
+        if (enabled) {
+            val problem = next.problem()
+            if (problem != null) {
+                cloudStatus = problem
+                error = problem
+                return
+            }
+        }
+        session.cloudChat.set(next)
+        cloudUrl = next.url
+        cloudKey = next.key
+        cloudModel = next.model
+        cloudStatus = if (enabled) "cloud: ${next.model} at ${next.host}" else "answers from this phone"
+        app.karin.app.diagnostic.DiagnosticLog.event(
+            "CHAT", "cloud settings applied",
+            "enabled" to enabled, "host" to next.host, "model" to next.model, "stream" to next.stream,
+        )
+        refresh()
+    }
+
+    /** `GET /karin/health` — is the URL right, is the key right, which models does it offer? */
+    fun testCloud() {
+        cloudStatus = "asking ${session.cloudChat.get().host}…"
+        scope.launch {
+            val engine = app.karin.app.chat.CloudLlmEngine { session.cloudChat.get() }
+            val health = engine.health()
+            cloudStatus = health.message
+        }
     }
 }

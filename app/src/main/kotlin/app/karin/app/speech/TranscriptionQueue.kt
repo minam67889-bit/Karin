@@ -272,9 +272,12 @@ class TranscriptionQueue(
                         )
                         throw IllegalStateException(cause.message ?: "whisper failed")
                     }
-                    val text = transcript.segments.joinToString(" ") { it.text }
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
+                    // Whisper repeats itself on short, noisy or musical audio — the owner heard «how are
+                    // you» six times from one sentence (D-093). The JNI turns conditioning off, and this
+                    // removes what still slips through, counting every removal so the screen can say it.
+                    val (cleanedWindow, droppedSegments) = TranscriptCleaner.cleanWindow(transcript.segments.map { it.text })
+                    val text = cleanedWindow.text
+                    val repeatsRemoved = cleanedWindow.removed + droppedSegments
                     if (text.isEmpty()) {
                         failedKeys += window.key
                         errors += "whisper heard ${window.durationMs} ms of audio but produced no words"
@@ -286,6 +289,7 @@ class TranscriptionQueue(
                         "SPEECH", "window transcribed",
                         "ms" to window.durationMs, "chars" to text.length,
                         "segments" to window.ids.size, "lang" to (detected ?: "?"),
+                        "repeatsRemoved" to repeatsRemoved,
                     )
                     transcripts.save(
                         TranscriptRecord(

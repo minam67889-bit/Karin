@@ -539,3 +539,23 @@ response — the phone would have seen "server answered 500" for a working trans
 
 **Not verified.** Nothing has run against `3.138.187.37`; this sandbox cannot reach it (see KI-46). No APK
 was built from this commit yet.
+
+### M1.34 — cloud chat model, and the repetition bug that was a flag (2026-12-09)
+
+**Whisper.** `whisper_jni.cpp` sets `condition_on_previous_text = false` (D-093). New
+`app/speech/TranscriptCleaner.kt` removes adjacent duplicate segments/sentences and a repeated tail phrase,
+normalises Arabic letters/digits to Persian, counts removals, and is wired into `TranscriptionQueue`
+(`repeatsRemoved` in the `SPEECH window transcribed` log line). Nine JVM tests in
+`app/src/test/.../TranscriptCleanerTest.kt`, including the owner's exact case (six copies → one).
+
+**Cloud chat.** `app/chat/CloudChat.kt` (settings + `CloudChatStore` + `CloudLlmEngine` + `CloudHealth`),
+`ChatEngine.streamCloud` + shared `buildRequest`, honest system prompt per engine, `ChatController.applyCloud
+/testCloud/editCloud*`, and a "☁ use a cloud model" panel in the Chat tab (address, key, model alias, use
+cloud / use this phone, test). `AppSession` wires the engine into `ChatEngine` as an optional port.
+
+**Deliberate non-changes.** No default URL or key in the binary (public repository); no automatic fallback
+from cloud to phone; the local engine, its model picker and its safety guard from D-092 are untouched.
+
+**Not verified.** The cloud path has never been executed against the worker from a device — the request
+shape follows the attached worker source, and the failure messages are written to be diagnosable from the
+log if it disagrees.

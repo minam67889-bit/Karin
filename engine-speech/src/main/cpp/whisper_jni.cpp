@@ -105,6 +105,11 @@ Java_app_karin_engine_speech_WhisperNative_nativeTranscribe(
     params.print_timestamps = false;
     params.print_special = false;
     params.no_context = true;              // every call is one window; nothing carries over
+    // The owner said "how are you" once and got it six times (D-093). This is the flag responsible:
+    // with conditioning on, each segment is decoded with the previous segment's text as a prompt, so on
+    // repetitive or noisy audio the model feeds itself its own output. `no_context` only stops the
+    // initial prompt from carrying between *calls*; this stops it carrying between *segments*.
+    params.condition_on_previous_text = false;
     params.single_segment = false;
     // Accuracy knobs that matter on real recordings (D-082). The defaults are tuned for clean
     // 30-second audiobook input; a phone's kitchen is neither clean nor 30 seconds.

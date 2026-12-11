@@ -40,6 +40,7 @@ import app.karin.app.chat.ChatController
 fun ChatScreen(controller: ChatController) {
     var input by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
+    var cloudOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -65,7 +66,14 @@ fun ChatScreen(controller: ChatController) {
         ) {
             Box(Modifier.weight(1f)) {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(controller.selectedModel?.id?.take(28) ?: "Import a .gguf model", maxLines = 1)
+                    Text(
+                        when {
+                            controller.usingCloud -> "☁ " + controller.cloudModel
+                            controller.selectedModel != null -> controller.selectedModel?.id?.take(28).orEmpty()
+                            else -> "Import a .gguf model"
+                        },
+                        maxLines = 1,
+                    )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     controller.models.forEach { model ->
@@ -85,6 +93,53 @@ fun ChatScreen(controller: ChatController) {
                 }
             }
             TextButton(onClick = { controller.newConversation() }) { Text("New") }
+        }
+
+        // ── cloud model (D-093) ──────────────────────────────────────────────────
+        TextButton(onClick = { cloudOpen = !cloudOpen }, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text(if (controller.usingCloud) "☁ answers come from ${controller.cloudModel}" else "☁ use a cloud model")
+        }
+        if (cloudOpen) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedTextField(
+                    value = controller.cloudUrl,
+                    onValueChange = { controller.editCloudUrl(it) },
+                    label = { Text("Worker address") },
+                    placeholder = { Text("https://…workers.dev") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = controller.cloudKey,
+                    onValueChange = { controller.editCloudKey(it) },
+                    label = { Text("API key") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = controller.cloudModel,
+                    onValueChange = { controller.editCloudModel(it) },
+                    label = { Text("Model") },
+                    placeholder = { Text("karin-chat · karin-fast · karin-deep") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { controller.applyCloud(true) }) { Text("Use the cloud") }
+                    OutlinedButton(onClick = { controller.applyCloud(false) }) { Text("Use this phone") }
+                }
+                TextButton(onClick = { controller.testCloud() }) { Text("Test cloud") }
+                controller.cloudStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Hint(
+                    "Your question, the retrieved context and the recent history go to your worker, and the " +
+                        "answer streams back word by word. Karin stores nothing there and the key stays in this " +
+                        "app's encrypted settings. If the cloud fails you see the reason — never a worse answer " +
+                        "from the phone that would look the same.",
+                )
+            }
         }
 
         controller.importProgress?.let { Hint("importing… ${(it * 100).toInt()}%") }
@@ -181,7 +236,7 @@ fun ChatScreen(controller: ChatController) {
                 Button(onClick = { controller.stop() }) { Text("Stop") }
             } else {
                 Button(
-                    enabled = input.isNotBlank() && controller.selectedModel != null,
+                    enabled = input.isNotBlank() && (controller.usingCloud || controller.selectedModel != null),
                     onClick = { val text = input; input = ""; controller.send(text) },
                 ) { Text("Send") }
             }

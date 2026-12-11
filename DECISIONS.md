@@ -812,3 +812,40 @@ leaves the phone (to a machine the owner controls), and — the honest part — 
 and unit-tested (20 tests) but has never run on that host**, because this development sandbox can reach
 only GitHub and PyPI. `install.sh` is designed to be run once, print every decision it makes, and prove
 itself with `selftest.sh`; until that output exists, keep KI-46 open.
+
+## D-093 — cloud chat, English repetition, and what the embedding model actually does (2026-12-09)
+
+**Context.** Three things came back from the phone at once.
+1. The local fix worked for Persian, but English still loops: «how are you» said once, written six times.
+2. The owner asked when the embedding model starts working, and whether it can be scoped to specific
+   Telegram chats.
+3. He has his own Cloudflare Worker (`karin-ai.heminacearbi.workers.dev`) fronting `llama-3.3-70b` with a
+   Karin-native chat route, and wants it usable as the **main model**. The speech server from D-092 was
+   judged too weak and abandoned.
+
+**Decision.**
+* **`condition_on_previous_text = false` in the JNI.** `no_context` only stops the *initial prompt* from
+  carrying between calls; this flag lets each segment be decoded with the previous segment's text as a
+  prompt, which is precisely how one sentence becomes six. It is the root cause, and the app had never set
+  it.
+* **`TranscriptCleaner`** (new, pure Kotlin, 9 unit tests): drops adjacent identical *segments* and
+  *sentences*, collapses a phrase repeated at the tail, normalises Arabic code points to Persian, and
+  **counts every removal** so the log line `repeatsRemoved=N` and the Record tab can say what changed.
+  Narrow on purpose: emphasis («خیلی خیلی خوب», "very very good") and non-adjacent repetition survive.
+* **Cloud chat as a port, not a special case.** `CloudLlmEngine : LlmEngine` speaks the worker's
+  `/karin/v1/chat` (`system` + labelled `blocks` + `history` + `user`, SSE streaming, cancellable), and
+  `ChatEngine` builds the request for both engines through the same `buildRequest`, so switching engines
+  cannot silently change what the model is told. The system prompt now states which one is answering —
+  the old "no network, no cloud" sentence would have been a lie.
+* **No default key.** The repository is public; the key is a setting stored in the encrypted store. A
+  cloud failure surfaces as a sentence from the worker (401 / 404 / 429 / timeout), never as a quiet
+  fallback to the phone.
+* **Embedding: unchanged scope, documented.** Vectors exist for **speech transcripts only**
+  (`speech:<segmentId>`): new transcripts are embedded as they are written, the hourly worker backfills the
+  rest, Status has a re-index action. Telegram messages are ranked by term overlap, not vectors — so
+  "embedding for specific Telegram chats" is a real feature to build, not a switch: it needs one vector per
+  message with a chat scope, a backfill over the TDLib store, and a filter in `rank()`.
+
+**Consequence.** The main model can now be a 70B on a network the owner already pays for, with the phone
+handling only the interface and the encrypted store. Two honest gaps: the cloud path has not run on the
+device (no APK before this commit), and the Telegram semantic index does not exist yet (KI-51).

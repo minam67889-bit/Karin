@@ -80,7 +80,19 @@ class AppSession(
      */
     val retriever = SessionRetriever(transcripts, cards, telegram, semantic)
 
-    val chatEngine = ChatEngine(graph.llmEngine, models, retriever)
+    /**
+     * The main model can live on a server (D-093). The settings are encrypted like everything else, and the
+     * engine is a port implementation, so nothing above it — prompt building, retrieval, history — knows
+     * the difference.
+     */
+    val cloudChat = app.karin.app.chat.CloudChatStore(json)
+
+    val chatEngine = ChatEngine(
+        engine = graph.llmEngine,
+        models = models,
+        retriever = retriever,
+        cloud = app.karin.app.chat.CloudLlmEngine { cloudChat.get() },
+    )
 
     init {
         // Repair what older builds wrote (D-092): every `.gguf` used to be imported as a chat model, so a
