@@ -1,0 +1,442 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: test
+> Task :core-common:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :agent:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-common:processResources NO-SOURCE
+> Task :core-domain:processResources NO-SOURCE
+> Task :agent:processResources NO-SOURCE
+> Task :core-data-search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :agent:processTestResources NO-SOURCE
+> Task :core-data-vector:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-data-search:processResources NO-SOURCE
+> Task :core-data-vector:processResources NO-SOURCE
+> Task :memory:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-pipeline:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-pipeline:processResources NO-SOURCE
+> Task :sync-telegram:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :sync-telegram:processResources NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :core-crypto:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :memory:processResources NO-SOURCE
+> Task :core-data:preBuild UP-TO-DATE
+> Task :core-data:preDebugBuild UP-TO-DATE
+> Task :core-crypto:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig FROM-CACHE
+> Task :core-platform:preBuild UP-TO-DATE
+> Task :core-platform:preDebugBuild UP-TO-DATE
+> Task :core-common:compileKotlin FROM-CACHE
+> Task :core-common:compileJava NO-SOURCE
+> Task :core-common:classes UP-TO-DATE
+> Task :core-platform:writeDebugAarMetadata
+> Task :engine-embed:preBuild UP-TO-DATE
+> Task :engine-embed:preDebugBuild UP-TO-DATE
+> Task :core-data:writeDebugAarMetadata
+> Task :engine-llm:preBuild UP-TO-DATE
+> Task :engine-llm:preDebugBuild UP-TO-DATE
+> Task :core-crypto:writeDebugAarMetadata
+> Task :engine-speech:preBuild UP-TO-DATE
+> Task :engine-speech:preDebugBuild UP-TO-DATE
+> Task :engine-llm:writeDebugAarMetadata
+> Task :engine-speech:writeDebugAarMetadata
+> Task :engine-embed:writeDebugAarMetadata
+> Task :app:generateDebugResValues FROM-CACHE
+> Task :core-crypto:generateDebugResValues FROM-CACHE
+> Task :core-data:generateDebugResValues FROM-CACHE
+> Task :core-crypto:generateDebugResources FROM-CACHE
+> Task :core-data:generateDebugResources FROM-CACHE
+> Task :core-crypto:packageDebugResources FROM-CACHE
+> Task :core-platform:generateDebugResValues FROM-CACHE
+> Task :core-data:packageDebugResources FROM-CACHE
+> Task :engine-embed:generateDebugResValues FROM-CACHE
+> Task :core-platform:generateDebugResources FROM-CACHE
+> Task :engine-embed:generateDebugResources FROM-CACHE
+> Task :core-common:jar
+> Task :core-platform:packageDebugResources FROM-CACHE
+> Task :engine-embed:packageDebugResources FROM-CACHE
+> Task :engine-speech:generateDebugResValues FROM-CACHE
+> Task :engine-llm:generateDebugResValues FROM-CACHE
+> Task :engine-speech:generateDebugResources FROM-CACHE
+> Task :engine-llm:generateDebugResources FROM-CACHE
+> Task :engine-speech:packageDebugResources FROM-CACHE
+> Task :app:generateDebugResources FROM-CACHE
+> Task :engine-llm:packageDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :core-domain:compileKotlin FROM-CACHE
+> Task :core-domain:compileJava NO-SOURCE
+> Task :core-domain:classes UP-TO-DATE
+> Task :core-domain:jar
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugAarMetadata
+> Task :agent:compileKotlin FROM-CACHE
+> Task :agent:compileJava NO-SOURCE
+> Task :agent:classes UP-TO-DATE
+> Task :core-data-search:compileKotlin FROM-CACHE
+> Task :core-data-search:compileJava NO-SOURCE
+> Task :core-data-search:classes UP-TO-DATE
+> Task :core-data-search:jar
+> Task :core-data-vector:compileKotlin FROM-CACHE
+> Task :core-data-vector:compileJava NO-SOURCE
+> Task :core-data-vector:classes UP-TO-DATE
+> Task :agent:jar
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :core-data-vector:jar
+> Task :core-pipeline:compileKotlin FROM-CACHE
+> Task :core-pipeline:compileJava NO-SOURCE
+> Task :core-pipeline:classes UP-TO-DATE
+> Task :agent:compileTestKotlin FROM-CACHE
+> Task :agent:compileTestJava NO-SOURCE
+> Task :agent:testClasses UP-TO-DATE
+> Task :memory:compileKotlin FROM-CACHE
+> Task :sync-telegram:compileKotlin FROM-CACHE
+> Task :core-pipeline:jar
+> Task :sync-telegram:compileJava NO-SOURCE
+> Task :sync-telegram:classes UP-TO-DATE
+> Task :memory:compileJava NO-SOURCE
+> Task :memory:classes UP-TO-DATE
+> Task :agent:test FROM-CACHE
+> Task :sync-telegram:jar
+> Task :app:createDebugCompatibleScreenManifests
+> Task :memory:jar
+> Task :core-crypto:extractDeepLinksDebug FROM-CACHE
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :core-data:extractDeepLinksDebug FROM-CACHE
+> Task :core-platform:extractDeepLinksDebug FROM-CACHE
+> Task :core-platform:processDebugManifest FROM-CACHE
+> Task :core-data:processDebugManifest FROM-CACHE
+> Task :engine-embed:extractDeepLinksDebug FROM-CACHE
+> Task :engine-llm:extractDeepLinksDebug FROM-CACHE
+> Task :engine-llm:processDebugManifest FROM-CACHE
+> Task :engine-speech:extractDeepLinksDebug FROM-CACHE
+> Task :engine-speech:processDebugManifest FROM-CACHE
+> Task :core-crypto:compileDebugLibraryResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :core-crypto:parseDebugLocalResources FROM-CACHE
+> Task :core-crypto:processDebugManifest FROM-CACHE
+> Task :engine-embed:processDebugManifest FROM-CACHE
+> Task :core-data:parseDebugLocalResources FROM-CACHE
+> Task :core-data:compileDebugLibraryResources FROM-CACHE
+> Task :core-crypto:generateDebugRFile FROM-CACHE
+> Task :core-data:generateDebugRFile FROM-CACHE
+> Task :core-platform:compileDebugLibraryResources FROM-CACHE
+> Task :core-platform:parseDebugLocalResources FROM-CACHE
+> Task :engine-embed:compileDebugLibraryResources FROM-CACHE
+> Task :engine-embed:parseDebugLocalResources FROM-CACHE
+> Task :core-platform:generateDebugRFile FROM-CACHE
+> Task :engine-llm:compileDebugLibraryResources FROM-CACHE
+> Task :engine-speech:compileDebugLibraryResources FROM-CACHE
+> Task :engine-llm:parseDebugLocalResources FROM-CACHE
+> Task :engine-embed:generateDebugRFile FROM-CACHE
+> Task :core-crypto:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-speech:parseDebugLocalResources FROM-CACHE
+> Task :engine-llm:generateDebugRFile FROM-CACHE
+> Task :core-crypto:javaPreCompileDebug FROM-CACHE
+> Task :core-data:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-speech:generateDebugRFile FROM-CACHE
+> Task :core-data:javaPreCompileDebug FROM-CACHE
+> Task :core-platform:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:processDebugMainManifest FROM-CACHE
+> Task :app:processDebugManifest FROM-CACHE
+> Task :core-platform:compileDebugKotlin FROM-CACHE
+> Task :core-data:compileDebugKotlin FROM-CACHE
+> Task :core-crypto:compileDebugKotlin FROM-CACHE
+> Task :app:processDebugManifestForPackage FROM-CACHE
+> Task :core-platform:javaPreCompileDebug FROM-CACHE
+> Task :core-crypto:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-platform:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-data:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-platform:bundleLibCompileToJarDebug
+> Task :engine-embed:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-data:bundleLibCompileToJarDebug
+> Task :core-crypto:bundleLibCompileToJarDebug
+> Task :engine-llm:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-embed:javaPreCompileDebug FROM-CACHE
+> Task :engine-llm:javaPreCompileDebug FROM-CACHE
+> Task :engine-speech:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:processDebugResources FROM-CACHE
+> Task :engine-speech:javaPreCompileDebug FROM-CACHE
+> Task :engine-embed:compileDebugKotlin FROM-CACHE
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-embed:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :engine-llm:compileDebugKotlin FROM-CACHE
+> Task :engine-embed:bundleLibCompileToJarDebug
+> Task :core-crypto:bundleLibRuntimeToJarDebug
+> Task :engine-speech:compileDebugKotlin FROM-CACHE
+> Task :engine-llm:compileDebugJavaWithJavac NO-SOURCE
+> Task :engine-speech:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-data:bundleLibRuntimeToJarDebug
+> Task :engine-llm:bundleLibCompileToJarDebug
+> Task :core-crypto:processDebugJavaRes
+> Task :engine-speech:bundleLibCompileToJarDebug
+> Task :core-data:processDebugJavaRes
+> Task :core-platform:processDebugJavaRes
+> Task :engine-embed:bundleLibRuntimeToJarDebug
+> Task :core-platform:bundleLibRuntimeToJarDebug
+> Task :engine-embed:processDebugJavaRes
+> Task :engine-llm:bundleLibRuntimeToJarDebug
+> Task :engine-speech:bundleLibRuntimeToJarDebug
+> Task :engine-llm:processDebugJavaRes
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseBuildConfig FROM-CACHE
+> Task :engine-speech:processDebugJavaRes
+> Task :core-crypto:preReleaseBuild UP-TO-DATE
+> Task :core-data:preReleaseBuild UP-TO-DATE
+> Task :core-data:writeReleaseAarMetadata
+> Task :core-crypto:writeReleaseAarMetadata
+> Task :core-platform:preReleaseBuild UP-TO-DATE
+> Task :engine-embed:preReleaseBuild UP-TO-DATE
+> Task :core-platform:writeReleaseAarMetadata
+> Task :engine-llm:preReleaseBuild UP-TO-DATE
+> Task :engine-embed:writeReleaseAarMetadata
+> Task :engine-speech:preReleaseBuild UP-TO-DATE
+> Task :engine-llm:writeReleaseAarMetadata
+> Task :engine-speech:writeReleaseAarMetadata
+> Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:buildKotlinToolingMetadata
+> Task :core-data:generateReleaseResValues FROM-CACHE
+> Task :core-crypto:generateReleaseResValues FROM-CACHE
+> Task :core-data:generateReleaseResources FROM-CACHE
+> Task :app:checkReleaseAarMetadata
+> Task :core-crypto:generateReleaseResources FROM-CACHE
+> Task :core-data:packageReleaseResources FROM-CACHE
+> Task :core-crypto:packageReleaseResources FROM-CACHE
+> Task :core-platform:generateReleaseResValues FROM-CACHE
+> Task :engine-llm:generateReleaseResValues FROM-CACHE
+> Task :engine-embed:generateReleaseResValues FROM-CACHE
+> Task :core-platform:generateReleaseResources FROM-CACHE
+> Task :engine-embed:generateReleaseResources FROM-CACHE
+> Task :engine-llm:generateReleaseResources FROM-CACHE
+> Task :core-platform:packageReleaseResources FROM-CACHE
+> Task :engine-embed:packageReleaseResources FROM-CACHE
+> Task :engine-llm:packageReleaseResources FROM-CACHE
+> Task :engine-speech:generateReleaseResValues FROM-CACHE
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :engine-speech:generateReleaseResources FROM-CACHE
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :core-crypto:extractDeepLinksRelease FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :engine-speech:packageReleaseResources FROM-CACHE
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :core-crypto:processReleaseManifest FROM-CACHE
+> Task :app:mapReleaseSourceSetPaths
+> Task :core-data:extractDeepLinksRelease FROM-CACHE
+> Task :core-platform:extractDeepLinksRelease FROM-CACHE
+> Task :core-data:processReleaseManifest FROM-CACHE
+> Task :engine-embed:extractDeepLinksRelease FROM-CACHE
+> Task :core-platform:processReleaseManifest FROM-CACHE
+> Task :engine-embed:processReleaseManifest FROM-CACHE
+> Task :engine-llm:extractDeepLinksRelease FROM-CACHE
+> Task :engine-speech:extractDeepLinksRelease FROM-CACHE
+> Task :engine-llm:processReleaseManifest FROM-CACHE
+> Task :core-crypto:parseReleaseLocalResources FROM-CACHE
+> Task :engine-speech:processReleaseManifest FROM-CACHE
+> Task :core-crypto:generateReleaseRFile FROM-CACHE
+> Task :app:processReleaseMainManifest FROM-CACHE
+> Task :core-data:parseReleaseLocalResources FROM-CACHE
+> Task :core-data:generateReleaseRFile FROM-CACHE
+> Task :core-platform:parseReleaseLocalResources FROM-CACHE
+> Task :core-platform:generateReleaseRFile FROM-CACHE
+> Task :engine-embed:parseReleaseLocalResources FROM-CACHE
+> Task :engine-embed:generateReleaseRFile FROM-CACHE
+> Task :engine-llm:parseReleaseLocalResources FROM-CACHE
+> Task :app:mergeReleaseResources FROM-CACHE
+> Task :engine-speech:parseReleaseLocalResources FROM-CACHE
+> Task :engine-llm:generateReleaseRFile FROM-CACHE
+> Task :engine-speech:generateReleaseRFile FROM-CACHE
+> Task :core-crypto:javaPreCompileRelease FROM-CACHE
+> Task :core-data:compileReleaseKotlin FROM-CACHE
+> Task :core-crypto:compileReleaseKotlin FROM-CACHE
+> Task :core-crypto:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-data:javaPreCompileRelease FROM-CACHE
+> Task :core-data:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-crypto:bundleLibCompileToJarRelease
+> Task :core-data:bundleLibCompileToJarRelease
+> Task :core-platform:javaPreCompileRelease FROM-CACHE
+> Task :core-platform:compileReleaseKotlin FROM-CACHE
+> Task :core-platform:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-platform:bundleLibCompileToJarRelease
+> Task :engine-embed:javaPreCompileRelease FROM-CACHE
+> Task :app:compileDebugKotlin FROM-CACHE
+> Task :engine-embed:compileReleaseKotlin FROM-CACHE
+> Task :engine-llm:compileReleaseKotlin FROM-CACHE
+> Task :engine-embed:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:processDebugJavaRes
+> Task :app:processReleaseManifest
+> Task :engine-llm:javaPreCompileRelease FROM-CACHE
+> Task :engine-embed:bundleLibCompileToJarRelease
+> Task :engine-llm:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:processReleaseManifestForPackage FROM-CACHE
+> Task :engine-llm:bundleLibCompileToJarRelease
+> Task :engine-speech:javaPreCompileRelease FROM-CACHE
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:preReleaseUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :core-crypto:bundleLibRuntimeToJarRelease
+> Task :engine-speech:compileReleaseKotlin FROM-CACHE
+> Task :engine-speech:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-crypto:processReleaseJavaRes
+> Task :core-data:bundleLibRuntimeToJarRelease
+> Task :engine-speech:bundleLibCompileToJarRelease
+> Task :core-data:processReleaseJavaRes
+> Task :core-platform:bundleLibRuntimeToJarRelease
+> Task :core-platform:processReleaseJavaRes
+> Task :engine-embed:bundleLibRuntimeToJarRelease
+> Task :engine-embed:processReleaseJavaRes
+> Task :engine-llm:bundleLibRuntimeToJarRelease
+> Task :engine-llm:processReleaseJavaRes
+> Task :engine-speech:bundleLibRuntimeToJarRelease
+> Task :engine-speech:processReleaseJavaRes
+> Task :core-common:processTestResources NO-SOURCE
+> Task :core-crypto:preDebugUnitTestBuild UP-TO-DATE
+> Task :core-crypto:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :core-crypto:compileDebugUnitTestKotlin NO-SOURCE
+> Task :core-crypto:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :core-common:compileTestKotlin FROM-CACHE
+> Task :core-common:compileTestJava NO-SOURCE
+> Task :core-common:testClasses UP-TO-DATE
+> Task :core-crypto:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core-crypto:processDebugUnitTestJavaRes NO-SOURCE
+> Task :core-crypto:testDebugUnitTest NO-SOURCE
+> Task :core-crypto:preReleaseUnitTestBuild UP-TO-DATE
+> Task :core-common:test FROM-CACHE
+> Task :core-crypto:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :core-crypto:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :core-data:preDebugUnitTestBuild UP-TO-DATE
+> Task :core-crypto:compileReleaseUnitTestKotlin NO-SOURCE
+> Task :core-crypto:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :core-crypto:processReleaseUnitTestJavaRes NO-SOURCE
+> Task :core-crypto:testReleaseUnitTest NO-SOURCE
+> Task :core-crypto:test UP-TO-DATE
+> Task :core-data:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :core-data:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :core-data:preReleaseUnitTestBuild UP-TO-DATE
+> Task :core-data:compileDebugUnitTestKotlin NO-SOURCE
+> Task :core-data:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core-data:processDebugUnitTestJavaRes NO-SOURCE
+> Task :core-data:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :core-data:testDebugUnitTest NO-SOURCE
+> Task :core-data:compileReleaseUnitTestKotlin NO-SOURCE
+> Task :core-data:processReleaseUnitTestJavaRes NO-SOURCE
+> Task :core-data:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :core-data:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :core-data:testReleaseUnitTest NO-SOURCE
+> Task :core-data:test UP-TO-DATE
+> Task :core-data-search:processTestResources NO-SOURCE
+> Task :core-data-search:compileTestKotlin FROM-CACHE
+> Task :core-data-search:compileTestJava NO-SOURCE
+> Task :core-data-search:testClasses UP-TO-DATE
+> Task :core-data-search:test FROM-CACHE
+> Task :core-data-vector:processTestResources NO-SOURCE
+> Task :core-data-vector:compileTestKotlin FROM-CACHE
+> Task :core-data-vector:compileTestJava NO-SOURCE
+> Task :core-data-vector:testClasses UP-TO-DATE
+> Task :core-domain:compileTestKotlin FROM-CACHE
+> Task :core-domain:compileTestJava NO-SOURCE
+> Task :core-domain:processTestResources NO-SOURCE
+> Task :core-domain:testClasses UP-TO-DATE
+> Task :core-data-vector:test FROM-CACHE
+> Task :core-domain:test FROM-CACHE
+> Task :core-pipeline:processTestResources NO-SOURCE
+> Task :core-platform:preDebugUnitTestBuild UP-TO-DATE
+> Task :core-platform:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :core-platform:compileDebugUnitTestKotlin NO-SOURCE
+> Task :core-platform:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :core-platform:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core-platform:processDebugUnitTestJavaRes NO-SOURCE
+> Task :core-platform:testDebugUnitTest NO-SOURCE
+> Task :core-platform:preReleaseUnitTestBuild UP-TO-DATE
+> Task :core-pipeline:compileTestKotlin FROM-CACHE
+> Task :core-platform:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :core-pipeline:compileTestJava NO-SOURCE
+> Task :core-pipeline:testClasses UP-TO-DATE
+> Task :core-platform:compileReleaseUnitTestKotlin NO-SOURCE
+> Task :core-platform:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :core-platform:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :core-pipeline:test FROM-CACHE
+> Task :engine-embed:preDebugUnitTestBuild UP-TO-DATE
+> Task :core-platform:processReleaseUnitTestJavaRes NO-SOURCE
+> Task :core-platform:testReleaseUnitTest NO-SOURCE
+> Task :core-platform:test UP-TO-DATE
+> Task :engine-embed:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :engine-embed:compileDebugUnitTestKotlin NO-SOURCE
+> Task :engine-embed:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :engine-embed:processDebugUnitTestJavaRes NO-SOURCE
+> Task :engine-embed:preReleaseUnitTestBuild UP-TO-DATE
+> Task :engine-embed:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-embed:testDebugUnitTest NO-SOURCE
+> Task :engine-embed:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :engine-embed:compileReleaseUnitTestKotlin NO-SOURCE
+> Task :engine-embed:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :engine-embed:processReleaseUnitTestJavaRes NO-SOURCE
+> Task :engine-llm:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-embed:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-embed:testReleaseUnitTest NO-SOURCE
+> Task :engine-embed:test UP-TO-DATE
+> Task :engine-llm:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :engine-llm:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :engine-llm:preReleaseUnitTestBuild UP-TO-DATE
+> Task :engine-llm:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :engine-llm:compileDebugUnitTestKotlin FROM-CACHE
+> Task :engine-llm:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-llm:compileReleaseUnitTestKotlin FROM-CACHE
+> Task :engine-llm:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :engine-llm:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-llm:processReleaseUnitTestJavaRes
+> Task :engine-llm:processDebugUnitTestJavaRes
+> Task :engine-llm:testReleaseUnitTest FROM-CACHE
+> Task :engine-llm:testDebugUnitTest FROM-CACHE
+> Task :engine-speech:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-llm:test UP-TO-DATE
+> Task :engine-speech:generateDebugUnitTestStubRFile FROM-CACHE
+> Task :engine-speech:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :engine-speech:preReleaseUnitTestBuild UP-TO-DATE
+> Task :app:processReleaseResources
+> Task :engine-speech:generateReleaseUnitTestStubRFile FROM-CACHE
+> Task :engine-speech:compileDebugUnitTestKotlin FROM-CACHE
+> Task :engine-speech:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-speech:compileReleaseUnitTestKotlin FROM-CACHE
+> Task :engine-speech:processDebugUnitTestJavaRes
+> Task :engine-speech:javaPreCompileReleaseUnitTest FROM-CACHE
+> Task :engine-speech:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :engine-speech:testDebugUnitTest FROM-CACHE
+> Task :engine-speech:processReleaseUnitTestJavaRes
+> Task :engine-speech:testReleaseUnitTest FROM-CACHE
+> Task :engine-speech:test UP-TO-DATE
+> Task :memory:processTestResources NO-SOURCE
+> Task :app:compileReleaseKotlin FROM-CACHE
+> Task :memory:compileTestKotlin FROM-CACHE
+> Task :sync-telegram:compileTestKotlin FROM-CACHE
+> Task :memory:compileTestJava NO-SOURCE
+> Task :memory:testClasses UP-TO-DATE
+> Task :app:processReleaseJavaRes
+> Task :sync-telegram:compileTestJava NO-SOURCE
+> Task :sync-telegram:processTestResources NO-SOURCE
+> Task :sync-telegram:testClasses UP-TO-DATE
+> Task :memory:test FROM-CACHE
+> Task :sync-telegram:test FROM-CACHE
+> Task :app:compileDebugJavaWithJavac FROM-CACHE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:compileDebugUnitTestKotlin FROM-CACHE
+> Task :app:compileReleaseJavaWithJavac FROM-CACHE
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:bundleReleaseClassesToCompileJar
+> Task :app:bundleReleaseClassesToRuntimeJar
+> Task :app:compileReleaseUnitTestKotlin FROM-CACHE
+> Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processReleaseUnitTestJavaRes
+> Task :app:testDebugUnitTest FROM-CACHE
+> Task :app:testReleaseUnitTest FROM-CACHE
+> Task :app:test UP-TO-DATE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/test-1797080012082.json
+
+BUILD SUCCESSFUL in 23s
+279 actionable tasks: 77 executed, 202 from cache
+Configuration cache entry stored.

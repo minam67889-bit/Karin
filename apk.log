@@ -1,0 +1,639 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: :app:assembleDebug :app:assembleRelease
+
+> Configure project :app
+SIGNING_KEY is a passphrase, not a keystore blob; using signing/keystore.properties
+
+> Task :core-data-search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-common:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :core-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :core-domain:processResources NO-SOURCE
+> Task :core-data-search:processResources NO-SOURCE
+> Task :core-common:processResources NO-SOURCE
+> Task :core-data-vector:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-pipeline:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-data-vector:processResources NO-SOURCE
+> Task :core-pipeline:processResources NO-SOURCE
+> Task :memory:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :agent:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :memory:processResources NO-SOURCE
+> Task :agent:processResources NO-SOURCE
+> Task :sync-telegram:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :sync-telegram:processResources NO-SOURCE
+> Task :core-data:preBuild UP-TO-DATE
+> Task :core-data:preDebugBuild UP-TO-DATE
+> Task :core-crypto:preBuild UP-TO-DATE
+> Task :core-crypto:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :core-crypto:writeDebugAarMetadata UP-TO-DATE
+> Task :core-data:writeDebugAarMetadata UP-TO-DATE
+> Task :core-platform:preBuild UP-TO-DATE
+> Task :core-platform:preDebugBuild UP-TO-DATE
+> Task :engine-embed:preBuild UP-TO-DATE
+> Task :engine-embed:preDebugBuild UP-TO-DATE
+> Task :engine-llm:preBuild UP-TO-DATE
+> Task :engine-llm:preDebugBuild UP-TO-DATE
+> Task :engine-llm:writeDebugAarMetadata UP-TO-DATE
+> Task :core-platform:writeDebugAarMetadata UP-TO-DATE
+> Task :engine-embed:writeDebugAarMetadata UP-TO-DATE
+> Task :engine-speech:preBuild UP-TO-DATE
+> Task :engine-speech:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :engine-speech:writeDebugAarMetadata UP-TO-DATE
+> Task :core-crypto:generateDebugResValues UP-TO-DATE
+> Task :core-data:generateDebugResValues UP-TO-DATE
+> Task :core-crypto:generateDebugResources UP-TO-DATE
+> Task :core-data:generateDebugResources UP-TO-DATE
+> Task :core-common:compileKotlin UP-TO-DATE
+> Task :core-data:packageDebugResources UP-TO-DATE
+> Task :core-crypto:packageDebugResources UP-TO-DATE
+> Task :engine-embed:generateDebugResValues UP-TO-DATE
+> Task :core-platform:generateDebugResValues UP-TO-DATE
+> Task :core-common:compileJava NO-SOURCE
+> Task :core-common:classes UP-TO-DATE
+> Task :core-platform:generateDebugResources UP-TO-DATE
+> Task :engine-embed:generateDebugResources UP-TO-DATE
+> Task :core-common:jar UP-TO-DATE
+> Task :core-platform:packageDebugResources UP-TO-DATE
+> Task :engine-embed:packageDebugResources UP-TO-DATE
+> Task :engine-llm:generateDebugResValues UP-TO-DATE
+> Task :engine-speech:generateDebugResValues UP-TO-DATE
+> Task :engine-llm:generateDebugResources UP-TO-DATE
+> Task :engine-speech:generateDebugResources UP-TO-DATE
+> Task :engine-llm:packageDebugResources UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :engine-speech:packageDebugResources UP-TO-DATE
+> Task :core-domain:compileKotlin UP-TO-DATE
+> Task :core-domain:compileJava NO-SOURCE
+> Task :core-domain:classes UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :core-domain:jar UP-TO-DATE
+> Task :core-data-search:compileKotlin UP-TO-DATE
+> Task :core-data-search:compileJava NO-SOURCE
+> Task :core-data-search:classes UP-TO-DATE
+> Task :core-data-search:jar UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :core-data-vector:compileKotlin UP-TO-DATE
+> Task :core-data-vector:compileJava NO-SOURCE
+> Task :core-data-vector:classes UP-TO-DATE
+> Task :core-pipeline:compileKotlin UP-TO-DATE
+> Task :core-data-vector:jar UP-TO-DATE
+> Task :core-pipeline:compileJava NO-SOURCE
+> Task :core-pipeline:classes UP-TO-DATE
+> Task :core-pipeline:jar UP-TO-DATE
+> Task :agent:compileKotlin UP-TO-DATE
+> Task :memory:compileKotlin UP-TO-DATE
+> Task :memory:compileJava NO-SOURCE
+> Task :memory:classes UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :agent:compileJava NO-SOURCE
+> Task :agent:classes UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :sync-telegram:compileKotlin UP-TO-DATE
+> Task :memory:jar UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :agent:jar UP-TO-DATE
+> Task :core-crypto:extractDeepLinksDebug UP-TO-DATE
+> Task :sync-telegram:compileJava NO-SOURCE
+> Task :sync-telegram:classes UP-TO-DATE
+> Task :core-crypto:processDebugManifest UP-TO-DATE
+> Task :core-data:extractDeepLinksDebug UP-TO-DATE
+> Task :sync-telegram:jar UP-TO-DATE
+> Task :core-platform:extractDeepLinksDebug UP-TO-DATE
+> Task :core-data:processDebugManifest UP-TO-DATE
+> Task :engine-embed:extractDeepLinksDebug UP-TO-DATE
+> Task :engine-llm:extractDeepLinksDebug UP-TO-DATE
+> Task :core-platform:processDebugManifest UP-TO-DATE
+> Task :engine-speech:extractDeepLinksDebug UP-TO-DATE
+> Task :engine-llm:processDebugManifest UP-TO-DATE
+> Task :engine-speech:processDebugManifest UP-TO-DATE
+> Task :core-crypto:compileDebugLibraryResources UP-TO-DATE
+> Task :engine-embed:processDebugManifest UP-TO-DATE
+> Task :core-data:compileDebugLibraryResources UP-TO-DATE
+> Task :core-platform:compileDebugLibraryResources UP-TO-DATE
+> Task :core-crypto:parseDebugLocalResources UP-TO-DATE
+> Task :core-data:parseDebugLocalResources UP-TO-DATE
+> Task :core-platform:parseDebugLocalResources UP-TO-DATE
+> Task :core-crypto:generateDebugRFile UP-TO-DATE
+> Task :core-data:generateDebugRFile UP-TO-DATE
+> Task :core-platform:generateDebugRFile UP-TO-DATE
+> Task :engine-embed:compileDebugLibraryResources UP-TO-DATE
+> Task :engine-embed:parseDebugLocalResources UP-TO-DATE
+> Task :engine-llm:compileDebugLibraryResources UP-TO-DATE
+> Task :engine-llm:parseDebugLocalResources UP-TO-DATE
+> Task :engine-speech:compileDebugLibraryResources UP-TO-DATE
+> Task :engine-speech:parseDebugLocalResources UP-TO-DATE
+> Task :engine-embed:generateDebugRFile UP-TO-DATE
+> Task :engine-llm:generateDebugRFile UP-TO-DATE
+> Task :core-crypto:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-crypto:javaPreCompileDebug UP-TO-DATE
+> Task :engine-speech:generateDebugRFile UP-TO-DATE
+> Task :core-data:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-data:javaPreCompileDebug UP-TO-DATE
+> Task :core-platform:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core-data:compileDebugKotlin UP-TO-DATE
+> Task :core-data:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-platform:compileDebugKotlin UP-TO-DATE
+> Task :core-crypto:compileDebugKotlin UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :core-data:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :core-platform:javaPreCompileDebug UP-TO-DATE
+> Task :engine-embed:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :core-crypto:compileDebugJavaWithJavac NO-SOURCE
+> Task :core-platform:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :core-crypto:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :core-platform:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :engine-llm:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-embed:javaPreCompileDebug UP-TO-DATE
+> Task :engine-llm:javaPreCompileDebug UP-TO-DATE
+> Task :engine-speech:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-embed:compileDebugKotlin UP-TO-DATE
+> Task :engine-embed:compileDebugJavaWithJavac NO-SOURCE
+> Task :engine-embed:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :engine-speech:javaPreCompileDebug UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :engine-llm:compileDebugKotlin UP-TO-DATE
+> Task :engine-llm:compileDebugJavaWithJavac NO-SOURCE
+> Task :engine-speech:compileDebugKotlin UP-TO-DATE
+> Task :engine-llm:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :engine-speech:compileDebugJavaWithJavac NO-SOURCE
+> Task :engine-speech:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :app:mergeDebugShaders
+> Task :core-data:mergeDebugShaders
+> Task :core-crypto:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :core-data:compileDebugShaders NO-SOURCE
+> Task :core-data:generateDebugAssets UP-TO-DATE
+> Task :core-crypto:compileDebugShaders NO-SOURCE
+> Task :core-crypto:generateDebugAssets UP-TO-DATE
+> Task :core-platform:mergeDebugShaders
+> Task :core-data:packageDebugAssets
+> Task :core-platform:compileDebugShaders NO-SOURCE
+> Task :core-platform:generateDebugAssets UP-TO-DATE
+> Task :core-crypto:packageDebugAssets
+> Task :core-platform:packageDebugAssets
+> Task :engine-embed:mergeDebugShaders
+> Task :engine-embed:compileDebugShaders NO-SOURCE
+> Task :engine-embed:generateDebugAssets UP-TO-DATE
+> Task :engine-llm:mergeDebugShaders UP-TO-DATE
+> Task :engine-llm:compileDebugShaders NO-SOURCE
+> Task :engine-llm:generateDebugAssets UP-TO-DATE
+> Task :engine-llm:packageDebugAssets UP-TO-DATE
+> Task :core-crypto:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :engine-embed:packageDebugAssets
+> Task :engine-speech:mergeDebugShaders
+> Task :engine-speech:compileDebugShaders NO-SOURCE
+> Task :engine-speech:generateDebugAssets UP-TO-DATE
+> Task :core-data:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :engine-speech:packageDebugAssets
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :engine-embed:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :core-platform:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :engine-llm:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :engine-speech:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :core-crypto:processDebugJavaRes UP-TO-DATE
+> Task :core-data:processDebugJavaRes UP-TO-DATE
+> Task :engine-embed:processDebugJavaRes UP-TO-DATE
+> Task :core-platform:processDebugJavaRes UP-TO-DATE
+> Task :engine-llm:processDebugJavaRes UP-TO-DATE
+> Task :engine-speech:processDebugJavaRes UP-TO-DATE
+> Task :core-crypto:bundleLibRuntimeToDirDebug
+> Task :core-data:bundleLibRuntimeToDirDebug
+> Task :engine-embed:bundleLibRuntimeToDirDebug
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugJavaResource
+> Task :app:dexBuilderDebug
+> Task :core-platform:bundleLibRuntimeToDirDebug
+> Task :app:mergeExtDexDebug
+> Task :engine-llm:bundleLibRuntimeToDirDebug
+> Task :engine-speech:bundleLibRuntimeToDirDebug
+> Task :app:mergeLibDexDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :core-crypto:mergeDebugJniLibFolders
+> Task :core-crypto:mergeDebugNativeLibs NO-SOURCE
+> Task :core-crypto:copyDebugJniLibsProjectOnly
+> Task :core-data:mergeDebugJniLibFolders
+> Task :core-data:mergeDebugNativeLibs NO-SOURCE
+> Task :core-data:copyDebugJniLibsProjectOnly
+> Task :core-platform:mergeDebugJniLibFolders
+> Task :core-platform:mergeDebugNativeLibs NO-SOURCE
+> Task :core-platform:copyDebugJniLibsProjectOnly
+> Task :engine-embed:mergeDebugJniLibFolders
+> Task :engine-embed:mergeDebugNativeLibs NO-SOURCE
+> Task :engine-embed:copyDebugJniLibsProjectOnly
+> Task :engine-llm:configureCMakeDebug[arm64-v8a]
+> Task :engine-llm:buildCMakeDebug[arm64-v8a]
+> Task :engine-llm:mergeDebugJniLibFolders UP-TO-DATE
+> Task :engine-llm:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:configureCMakeDebug[arm64-v8a]
+> Task :engine-llm:copyDebugJniLibsProjectOnly
+> Task :app:buildCMakeDebug[arm64-v8a]
+> Task :engine-speech:mergeDebugJniLibFolders
+> Task :app:mergeDebugGlobalSynthetics
+> Task :engine-speech:configureCMakeDebug[arm64-v8a]
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:buildKotlinToolingMetadata UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseBuildConfig UP-TO-DATE
+> Task :core-crypto:preReleaseBuild UP-TO-DATE
+> Task :core-crypto:writeReleaseAarMetadata UP-TO-DATE
+> Task :core-data:preReleaseBuild UP-TO-DATE
+> Task :core-data:writeReleaseAarMetadata UP-TO-DATE
+> Task :core-platform:preReleaseBuild UP-TO-DATE
+> Task :core-platform:writeReleaseAarMetadata UP-TO-DATE
+> Task :engine-embed:preReleaseBuild UP-TO-DATE
+> Task :engine-embed:writeReleaseAarMetadata UP-TO-DATE
+> Task :engine-llm:preReleaseBuild UP-TO-DATE
+> Task :engine-llm:writeReleaseAarMetadata UP-TO-DATE
+> Task :engine-speech:preReleaseBuild UP-TO-DATE
+> Task :engine-speech:writeReleaseAarMetadata UP-TO-DATE
+> Task :app:checkReleaseAarMetadata UP-TO-DATE
+> Task :app:generateReleaseResValues UP-TO-DATE
+> Task :core-crypto:generateReleaseResValues UP-TO-DATE
+> Task :core-crypto:generateReleaseResources UP-TO-DATE
+> Task :core-crypto:packageReleaseResources UP-TO-DATE
+> Task :core-data:generateReleaseResValues UP-TO-DATE
+> Task :core-data:generateReleaseResources UP-TO-DATE
+> Task :core-data:packageReleaseResources UP-TO-DATE
+> Task :core-platform:generateReleaseResValues UP-TO-DATE
+> Task :core-platform:generateReleaseResources UP-TO-DATE
+> Task :core-platform:packageReleaseResources UP-TO-DATE
+> Task :engine-embed:generateReleaseResValues UP-TO-DATE
+> Task :engine-embed:generateReleaseResources UP-TO-DATE
+> Task :engine-embed:packageReleaseResources UP-TO-DATE
+> Task :engine-llm:generateReleaseResValues UP-TO-DATE
+> Task :engine-llm:generateReleaseResources UP-TO-DATE
+> Task :engine-llm:packageReleaseResources UP-TO-DATE
+> Task :engine-speech:generateReleaseResValues UP-TO-DATE
+> Task :engine-speech:generateReleaseResources UP-TO-DATE
+> Task :engine-speech:packageReleaseResources UP-TO-DATE
+> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :app:generateReleaseResources UP-TO-DATE
+> Task :app:mergeReleaseResources UP-TO-DATE
+> Task :app:packageReleaseResources UP-TO-DATE
+> Task :app:parseReleaseLocalResources UP-TO-DATE
+> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksRelease UP-TO-DATE
+> Task :core-crypto:extractDeepLinksRelease UP-TO-DATE
+> Task :core-crypto:processReleaseManifest UP-TO-DATE
+> Task :core-data:extractDeepLinksRelease UP-TO-DATE
+> Task :core-data:processReleaseManifest UP-TO-DATE
+> Task :core-platform:extractDeepLinksRelease UP-TO-DATE
+> Task :core-platform:processReleaseManifest UP-TO-DATE
+> Task :engine-embed:extractDeepLinksRelease UP-TO-DATE
+> Task :engine-embed:processReleaseManifest UP-TO-DATE
+> Task :engine-llm:extractDeepLinksRelease UP-TO-DATE
+> Task :engine-llm:processReleaseManifest UP-TO-DATE
+> Task :engine-speech:extractDeepLinksRelease UP-TO-DATE
+> Task :engine-speech:processReleaseManifest UP-TO-DATE
+> Task :app:processReleaseMainManifest UP-TO-DATE
+> Task :app:processReleaseManifest UP-TO-DATE
+> Task :app:processReleaseManifestForPackage UP-TO-DATE
+> Task :core-crypto:parseReleaseLocalResources UP-TO-DATE
+> Task :core-crypto:generateReleaseRFile UP-TO-DATE
+> Task :core-data:parseReleaseLocalResources UP-TO-DATE
+> Task :core-data:generateReleaseRFile UP-TO-DATE
+> Task :core-platform:parseReleaseLocalResources UP-TO-DATE
+> Task :app:validateSigningDebug
+> Task :core-platform:generateReleaseRFile UP-TO-DATE
+> Task :engine-embed:parseReleaseLocalResources UP-TO-DATE
+> Task :engine-llm:parseReleaseLocalResources UP-TO-DATE
+> Task :engine-embed:generateReleaseRFile UP-TO-DATE
+> Task :engine-speech:parseReleaseLocalResources UP-TO-DATE
+> Task :engine-llm:generateReleaseRFile UP-TO-DATE
+> Task :engine-speech:generateReleaseRFile UP-TO-DATE
+> Task :core-crypto:compileReleaseKotlin UP-TO-DATE
+> Task :app:processReleaseResources UP-TO-DATE
+> Task :core-crypto:javaPreCompileRelease UP-TO-DATE
+> Task :core-crypto:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-crypto:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :core-data:javaPreCompileRelease UP-TO-DATE
+> Task :core-data:compileReleaseKotlin UP-TO-DATE
+> Task :core-platform:compileReleaseKotlin UP-TO-DATE
+> Task :core-platform:javaPreCompileRelease UP-TO-DATE
+> Task :core-data:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-data:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :core-platform:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core-platform:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :engine-embed:javaPreCompileRelease UP-TO-DATE
+> Task :engine-embed:compileReleaseKotlin UP-TO-DATE
+> Task :engine-embed:compileReleaseJavaWithJavac NO-SOURCE
+> Task :engine-embed:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :engine-llm:javaPreCompileRelease UP-TO-DATE
+> Task :engine-llm:compileReleaseKotlin UP-TO-DATE
+> Task :engine-llm:compileReleaseJavaWithJavac NO-SOURCE
+> Task :engine-llm:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :engine-speech:javaPreCompileRelease UP-TO-DATE
+> Task :app:javaPreCompileRelease UP-TO-DATE
+> Task :app:extractProguardFiles
+> Task :engine-speech:compileReleaseKotlin UP-TO-DATE
+> Task :core-crypto:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :core-crypto:processReleaseJavaRes UP-TO-DATE
+> Task :engine-speech:compileReleaseJavaWithJavac NO-SOURCE
+> Task :engine-speech:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :core-crypto:createFullJarRelease
+> Task :core-crypto:extractProguardFiles
+> Task :app:compileReleaseKotlin UP-TO-DATE
+> Task :app:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :core-crypto:prepareLintJarForPublish
+> Task :core-data:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :core-data:processReleaseJavaRes UP-TO-DATE
+> Task :core-data:createFullJarRelease
+> Task :core-data:extractProguardFiles
+> Task :core-crypto:generateReleaseLintModel
+> Task :core-data:generateReleaseLintModel
+> Task :core-platform:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :core-data:prepareLintJarForPublish
+> Task :core-platform:processReleaseJavaRes UP-TO-DATE
+> Task :core-platform:extractProguardFiles
+> Task :core-platform:createFullJarRelease
+> Task :core-platform:prepareLintJarForPublish
+> Task :core-platform:generateReleaseLintModel
+> Task :engine-embed:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :engine-embed:processReleaseJavaRes UP-TO-DATE
+> Task :engine-embed:extractProguardFiles
+> Task :engine-embed:createFullJarRelease
+> Task :engine-embed:prepareLintJarForPublish
+> Task :engine-llm:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :engine-llm:processReleaseJavaRes UP-TO-DATE
+> Task :engine-embed:generateReleaseLintModel
+> Task :engine-llm:extractProguardFiles
+> Task :engine-llm:createFullJarRelease
+> Task :engine-llm:prepareLintJarForPublish UP-TO-DATE
+> Task :engine-llm:generateReleaseLintModel
+> Task :engine-speech:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :engine-speech:processReleaseJavaRes UP-TO-DATE
+> Task :engine-speech:extractProguardFiles
+> Task :engine-speech:createFullJarRelease
+> Task :engine-speech:prepareLintJarForPublish
+> Task :core-crypto:mergeReleaseJniLibFolders
+> Task :engine-speech:generateReleaseLintModel
+> Task :core-crypto:mergeReleaseNativeLibs NO-SOURCE
+> Task :core-crypto:stripReleaseDebugSymbols NO-SOURCE
+> Task :core-crypto:copyReleaseJniLibsProjectAndLocalJars
+> Task :core-crypto:extractDeepLinksForAarRelease FROM-CACHE
+> Task :core-crypto:extractReleaseAnnotations
+> Task :core-crypto:mergeReleaseGeneratedProguardFiles
+> Task :core-crypto:mergeReleaseConsumerProguardFiles
+> Task :core-crypto:mergeReleaseShaders
+> Task :core-crypto:compileReleaseShaders NO-SOURCE
+> Task :core-crypto:generateReleaseAssets UP-TO-DATE
+> Task :core-crypto:packageReleaseAssets
+> Task :core-crypto:prepareReleaseArtProfile
+> Task :core-crypto:mergeReleaseJavaResource
+> Task :core-crypto:syncReleaseLibJars
+> Task :core-crypto:bundleReleaseLocalLintAar
+> Task :core-data:mergeReleaseJniLibFolders
+> Task :core-data:mergeReleaseNativeLibs NO-SOURCE
+> Task :core-data:stripReleaseDebugSymbols NO-SOURCE
+> Task :core-data:copyReleaseJniLibsProjectAndLocalJars
+> Task :core-data:extractDeepLinksForAarRelease FROM-CACHE
+> Task :core-data:extractReleaseAnnotations
+> Task :core-data:mergeReleaseGeneratedProguardFiles
+> Task :core-data:mergeReleaseConsumerProguardFiles
+> Task :core-data:mergeReleaseShaders
+> Task :core-data:compileReleaseShaders NO-SOURCE
+> Task :core-data:generateReleaseAssets UP-TO-DATE
+> Task :core-data:packageReleaseAssets
+> Task :core-data:prepareReleaseArtProfile
+> Task :core-data:mergeReleaseJavaResource
+> Task :core-data:syncReleaseLibJars
+> Task :core-data:bundleReleaseLocalLintAar
+> Task :engine-embed:mergeReleaseJniLibFolders
+> Task :engine-embed:mergeReleaseNativeLibs NO-SOURCE
+> Task :engine-embed:stripReleaseDebugSymbols NO-SOURCE
+> Task :engine-embed:copyReleaseJniLibsProjectAndLocalJars
+> Task :engine-embed:extractDeepLinksForAarRelease FROM-CACHE
+> Task :engine-embed:extractReleaseAnnotations
+> Task :engine-embed:mergeReleaseGeneratedProguardFiles
+> Task :engine-embed:mergeReleaseConsumerProguardFiles
+> Task :engine-embed:mergeReleaseShaders
+> Task :engine-embed:compileReleaseShaders NO-SOURCE
+> Task :engine-embed:generateReleaseAssets UP-TO-DATE
+> Task :engine-embed:packageReleaseAssets
+> Task :engine-embed:prepareReleaseArtProfile
+> Task :engine-embed:mergeReleaseJavaResource
+> Task :engine-embed:syncReleaseLibJars
+> Task :engine-embed:bundleReleaseLocalLintAar
+> Task :core-platform:mergeReleaseJniLibFolders
+> Task :core-platform:mergeReleaseNativeLibs NO-SOURCE
+> Task :core-platform:stripReleaseDebugSymbols NO-SOURCE
+> Task :core-platform:copyReleaseJniLibsProjectAndLocalJars
+> Task :core-platform:extractDeepLinksForAarRelease FROM-CACHE
+> Task :core-platform:extractReleaseAnnotations
+> Task :core-platform:mergeReleaseGeneratedProguardFiles
+> Task :core-platform:mergeReleaseConsumerProguardFiles
+> Task :core-platform:mergeReleaseShaders
+> Task :core-platform:compileReleaseShaders NO-SOURCE
+> Task :core-platform:generateReleaseAssets UP-TO-DATE
+> Task :core-platform:packageReleaseAssets
+> Task :core-platform:prepareReleaseArtProfile
+> Task :core-platform:mergeReleaseJavaResource
+> Task :core-platform:syncReleaseLibJars
+> Task :core-platform:bundleReleaseLocalLintAar
+
+> Task :engine-llm:configureCMakeRelWithDebInfo[arm64-v8a]
+C/C++: CMAKE_BUILD_TYPE=RelWithDebInfo
+
+> Task :app:generateReleaseLintVitalReportModel
+> Task :engine-llm:mergeReleaseJniLibFolders
+> Task :engine-llm:extractDeepLinksForAarRelease FROM-CACHE
+> Task :engine-llm:extractReleaseAnnotations
+> Task :engine-llm:mergeReleaseGeneratedProguardFiles
+> Task :engine-llm:mergeReleaseConsumerProguardFiles
+> Task :engine-llm:mergeReleaseShaders
+> Task :engine-llm:compileReleaseShaders NO-SOURCE
+> Task :engine-llm:generateReleaseAssets UP-TO-DATE
+> Task :engine-llm:packageReleaseAssets
+> Task :engine-llm:prepareReleaseArtProfile
+> Task :engine-llm:mergeReleaseJavaResource
+> Task :engine-llm:syncReleaseLibJars
+
+> Task :engine-llm:buildCMakeRelWithDebInfo[arm64-v8a]
+C/C++: ninja: Entering directory `/home/runner/work/Karin/Karin/engine-llm/.cxx/RelWithDebInfo/423y6u4u/arm64-v8a'
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/embed_bridge.cpp:144:25: warning: 'llama_batch_get_one' is deprecated: use llama_batch_ext_init and llama_batch_ext_add_token instead [-Wdeprecated-declarations]
+C/C++:   144 |     llama_batch batch = llama_batch_get_one(tokens.data(), n);
+C/C++:       |                         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:970:5: note: 'llama_batch_get_one' has been explicitly marked deprecated here
+C/C++:   970 |     DEPRECATED(LLAMA_API struct llama_batch llama_batch_get_one(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/embed_bridge.cpp:145:9: warning: 'llama_encode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_ENCODE instead [-Wdeprecated-declarations]
+C/C++:   145 |     if (llama_encode(session->ctx, batch) != 0) {
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:998:5: note: 'llama_encode' has been explicitly marked deprecated here
+C/C++:   998 |     DEPRECATED(LLAMA_API int32_t llama_encode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: 2 warnings generated.
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:165:25: warning: 'llama_batch_init' is deprecated: use llama_batch_ext_init instead [-Wdeprecated-declarations]
+C/C++:   165 |     llama_batch batch = llama_batch_init(prompt_tokens, 0, 1);
+C/C++:       |                         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:982:5: note: 'llama_batch_init' has been explicitly marked deprecated here
+C/C++:   982 |     DEPRECATED(LLAMA_API struct llama_batch llama_batch_init(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:175:9: warning: 'llama_decode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_DECODE instead [-Wdeprecated-declarations]
+C/C++:   175 |     if (llama_decode(g_ctx, batch) < 0) {
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:1015:5: note: 'llama_decode' has been explicitly marked deprecated here
+C/C++:  1015 |     DEPRECATED(LLAMA_API int32_t llama_decode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:176:9: warning: 'llama_batch_free' is deprecated: use llama_batch_ext_free instead [-Wdeprecated-declarations]
+C/C++:   176 |         llama_batch_free(batch);
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:989:5: note: 'llama_batch_free' has been explicitly marked deprecated here
+C/C++:   989 |     DEPRECATED(LLAMA_API void llama_batch_free(struct llama_batch batch),
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:226:13: warning: 'llama_decode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_DECODE instead [-Wdeprecated-declarations]
+C/C++:   226 |         if (llama_decode(g_ctx, batch) < 0) { reason = 3; set_error(16); break; }
+C/C++:       |             ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:1015:5: note: 'llama_decode' has been explicitly marked deprecated here
+C/C++:  1015 |     DEPRECATED(LLAMA_API int32_t llama_decode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:238:5: warning: 'llama_batch_free' is deprecated: use llama_batch_ext_free instead [-Wdeprecated-declarations]
+C/C++:   238 |     llama_batch_free(batch);
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:989:5: note: 'llama_batch_free' has been explicitly marked deprecated here
+C/C++:   989 |     DEPRECATED(LLAMA_API void llama_batch_free(struct llama_batch batch),
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: 5 warnings generated.
+
+> Task :engine-speech:configureCMakeRelWithDebInfo[arm64-v8a]
+> Task :engine-speech:mergeReleaseJniLibFolders
+> Task :engine-speech:extractDeepLinksForAarRelease FROM-CACHE
+> Task :engine-speech:extractReleaseAnnotations
+> Task :engine-speech:mergeReleaseGeneratedProguardFiles
+> Task :engine-speech:mergeReleaseConsumerProguardFiles
+> Task :engine-speech:mergeReleaseShaders
+> Task :engine-speech:compileReleaseShaders NO-SOURCE
+> Task :engine-speech:generateReleaseAssets UP-TO-DATE
+> Task :engine-speech:packageReleaseAssets
+> Task :engine-speech:prepareReleaseArtProfile
+> Task :engine-speech:mergeReleaseJavaResource
+> Task :engine-speech:syncReleaseLibJars
+> Task :engine-speech:buildCMakeDebug[arm64-v8a]
+> Task :engine-speech:buildCMakeRelWithDebInfo[arm64-v8a]
+> Task :engine-speech:mergeDebugNativeLibs
+> Task :engine-speech:copyDebugJniLibsProjectOnly
+> Task :core-crypto:lintVitalAnalyzeRelease
+> Task :app:mergeDebugNativeLibs
+> Task :app:stripDebugDebugSymbols
+> Task :core-crypto:writeReleaseLintModelMetadata
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :core-data:writeReleaseLintModelMetadata
+> Task :core-platform:lintVitalAnalyzeRelease
+> Task :core-platform:writeReleaseLintModelMetadata
+> Task :core-data:lintVitalAnalyzeRelease
+> Task :engine-embed:writeReleaseLintModelMetadata
+> Task :engine-embed:lintVitalAnalyzeRelease
+> Task :engine-llm:writeReleaseLintModelMetadata
+> Task :engine-speech:lintVitalAnalyzeRelease
+> Task :engine-speech:writeReleaseLintModelMetadata
+> Task :core-crypto:generateReleaseLintVitalModel
+> Task :core-data:generateReleaseLintVitalModel
+> Task :core-platform:generateReleaseLintVitalModel
+> Task :engine-embed:generateReleaseLintVitalModel
+> Task :engine-llm:generateReleaseLintVitalModel
+> Task :engine-speech:generateReleaseLintVitalModel
+> Task :engine-llm:lintVitalAnalyzeRelease
+> Task :app:configureCMakeRelWithDebInfo[arm64-v8a]
+> Task :app:mergeReleaseJniLibFolders
+> Task :core-crypto:copyReleaseJniLibsProjectOnly
+> Task :core-data:copyReleaseJniLibsProjectOnly
+> Task :core-platform:copyReleaseJniLibsProjectOnly
+> Task :engine-embed:copyReleaseJniLibsProjectOnly
+> Task :core-crypto:exportReleaseConsumerProguardFiles
+> Task :core-data:exportReleaseConsumerProguardFiles
+> Task :engine-embed:exportReleaseConsumerProguardFiles
+> Task :core-platform:exportReleaseConsumerProguardFiles
+> Task :engine-llm:exportReleaseConsumerProguardFiles
+> Task :engine-speech:exportReleaseConsumerProguardFiles
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
+> Task :app:buildCMakeRelWithDebInfo[arm64-v8a]
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes UP-TO-DATE
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:convertLinkedResourcesToProtoRelease
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:minifyReleaseWithR8
+> Task :engine-speech:mergeReleaseNativeLibs
+> Task :engine-speech:copyReleaseJniLibsProjectOnly
+> Task :engine-speech:stripReleaseDebugSymbols
+> Task :engine-speech:copyReleaseJniLibsProjectAndLocalJars
+> Task :engine-speech:bundleReleaseLocalLintAar
+> Task :engine-llm:mergeReleaseNativeLibs
+> Task :engine-llm:stripReleaseDebugSymbols
+> Task :engine-llm:copyReleaseJniLibsProjectAndLocalJars
+> Task :engine-llm:bundleReleaseLocalLintAar
+> Task :engine-llm:copyReleaseJniLibsProjectOnly
+> Task :app:mergeReleaseNativeLibs
+> Task :app:stripReleaseDebugSymbols
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:shrinkReleaseRes
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:packageRelease
+> Task :app:assembleRelease
+> Task :app:createReleaseApkListingFileRedirect
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/apk-1797080113930.json
+
+BUILD SUCCESSFUL in 4m 49s
+441 actionable tasks: 215 executed, 6 from cache, 220 up-to-date
+Configuration cache entry stored.

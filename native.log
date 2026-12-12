@@ -1,0 +1,122 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core-common:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-llm:preBuild UP-TO-DATE
+> Task :core-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-llm:preDebugBuild UP-TO-DATE
+> Task :core-domain:processResources NO-SOURCE
+> Task :core-common:compileKotlin UP-TO-DATE
+> Task :core-common:compileJava NO-SOURCE
+> Task :core-common:processResources NO-SOURCE
+> Task :core-common:classes UP-TO-DATE
+> Task :core-common:jar UP-TO-DATE
+> Task :core-domain:compileKotlin UP-TO-DATE
+> Task :core-domain:compileJava NO-SOURCE
+> Task :core-domain:classes UP-TO-DATE
+> Task :core-domain:jar UP-TO-DATE
+
+> Task :engine-llm:configureCMakeDebug[arm64-v8a]
+C/C++: CMAKE_BUILD_TYPE=Debug
+
+> Task :engine-llm:buildCMakeDebug[arm64-v8a]
+C/C++: ninja: Entering directory `/home/runner/work/Karin/Karin/engine-llm/.cxx/Debug/6v5z571i/arm64-v8a'
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/embed_bridge.cpp:144:25: warning: 'llama_batch_get_one' is deprecated: use llama_batch_ext_init and llama_batch_ext_add_token instead [-Wdeprecated-declarations]
+C/C++:   144 |     llama_batch batch = llama_batch_get_one(tokens.data(), n);
+C/C++:       |                         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:970:5: note: 'llama_batch_get_one' has been explicitly marked deprecated here
+C/C++:   970 |     DEPRECATED(LLAMA_API struct llama_batch llama_batch_get_one(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/embed_bridge.cpp:145:9: warning: 'llama_encode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_ENCODE instead [-Wdeprecated-declarations]
+C/C++:   145 |     if (llama_encode(session->ctx, batch) != 0) {
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:998:5: note: 'llama_encode' has been explicitly marked deprecated here
+C/C++:   998 |     DEPRECATED(LLAMA_API int32_t llama_encode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: 2 warnings generated.
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:165:25: warning: 'llama_batch_init' is deprecated: use llama_batch_ext_init instead [-Wdeprecated-declarations]
+C/C++:   165 |     llama_batch batch = llama_batch_init(prompt_tokens, 0, 1);
+C/C++:       |                         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:982:5: note: 'llama_batch_init' has been explicitly marked deprecated here
+C/C++:   982 |     DEPRECATED(LLAMA_API struct llama_batch llama_batch_init(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:175:9: warning: 'llama_decode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_DECODE instead [-Wdeprecated-declarations]
+C/C++:   175 |     if (llama_decode(g_ctx, batch) < 0) {
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:1015:5: note: 'llama_decode' has been explicitly marked deprecated here
+C/C++:  1015 |     DEPRECATED(LLAMA_API int32_t llama_decode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:176:9: warning: 'llama_batch_free' is deprecated: use llama_batch_ext_free instead [-Wdeprecated-declarations]
+C/C++:   176 |         llama_batch_free(batch);
+C/C++:       |         ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:989:5: note: 'llama_batch_free' has been explicitly marked deprecated here
+C/C++:   989 |     DEPRECATED(LLAMA_API void llama_batch_free(struct llama_batch batch),
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:226:13: warning: 'llama_decode' is deprecated: use llama_process with LLAMA_PROCESS_TYPE_DECODE instead [-Wdeprecated-declarations]
+C/C++:   226 |         if (llama_decode(g_ctx, batch) < 0) { reason = 3; set_error(16); break; }
+C/C++:       |             ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:1015:5: note: 'llama_decode' has been explicitly marked deprecated here
+C/C++:  1015 |     DEPRECATED(LLAMA_API int32_t llama_decode(
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: /home/runner/work/Karin/Karin/engine-llm/src/main/cpp/jni_bridge.cpp:238:5: warning: 'llama_batch_free' is deprecated: use llama_batch_ext_free instead [-Wdeprecated-declarations]
+C/C++:   238 |     llama_batch_free(batch);
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:989:5: note: 'llama_batch_free' has been explicitly marked deprecated here
+C/C++:   989 |     DEPRECATED(LLAMA_API void llama_batch_free(struct llama_batch batch),
+C/C++:       |     ^
+C/C++: /home/runner/work/Karin/Karin/native/llama/src/../include/llama.h:30:56: note: expanded from macro 'DEPRECATED'
+C/C++:    30 | #    define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+C/C++:       |                                                        ^
+C/C++: 5 warnings generated.
+
+> Task :engine-llm:mergeDebugJniLibFolders
+> Task :engine-llm:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-llm:generateDebugResValues UP-TO-DATE
+> Task :engine-llm:generateDebugResources UP-TO-DATE
+> Task :engine-llm:packageDebugResources UP-TO-DATE
+> Task :engine-llm:parseDebugLocalResources UP-TO-DATE
+> Task :engine-llm:generateDebugRFile UP-TO-DATE
+> Task :engine-llm:mergeDebugNativeLibs
+> Task :engine-llm:compileDebugKotlin UP-TO-DATE
+> Task :engine-llm:stripDebugDebugSymbols
+> Task :engine-llm:extractDebugAnnotations
+> Task :engine-llm:extractDeepLinksForAarDebug
+> Task :engine-llm:javaPreCompileDebug UP-TO-DATE
+> Task :engine-llm:compileDebugJavaWithJavac NO-SOURCE
+> Task :engine-llm:mergeDebugGeneratedProguardFiles
+> Task :engine-llm:mergeDebugConsumerProguardFiles
+> Task :engine-llm:mergeDebugShaders
+> Task :engine-llm:compileDebugShaders NO-SOURCE
+> Task :engine-llm:generateDebugAssets UP-TO-DATE
+> Task :engine-llm:copyDebugJniLibsProjectAndLocalJars
+> Task :engine-llm:packageDebugAssets
+> Task :engine-llm:prepareDebugArtProfile
+> Task :engine-llm:processDebugManifest UP-TO-DATE
+> Task :engine-llm:prepareLintJarForPublish
+> Task :engine-llm:processDebugJavaRes UP-TO-DATE
+> Task :engine-llm:writeDebugAarMetadata UP-TO-DATE
+> Task :engine-llm:mergeDebugJavaResource
+> Task :engine-llm:syncDebugLibJars
+> Task :engine-llm:bundleDebugAar
+> Task :engine-llm:assembleDebug
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/native_build-1797080040742.json
+
+BUILD SUCCESSFUL in 1m 10s
+31 actionable tasks: 17 executed, 14 up-to-date
