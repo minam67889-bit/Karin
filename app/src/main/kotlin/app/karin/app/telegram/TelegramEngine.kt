@@ -171,29 +171,96 @@ class TelegramEngine(
                     _messageCount.value = store.messages().size
                 }
             }
-            "updateNewChat" -> Unit   // chat list is read on demand during sync
+            "updateMessageContent" -> {
+                TelegramMapping.editFromUpdate(update.toString())?.let { (chatId, msgId, text) ->
+                    store.applyEdit(chatId, msgId, text, System.currentTimeMillis())
+                }
+            }
+            "updateDeleteMessages" -> {
+                val permanent = update["is_permanent"]?.jsonPrimitive?.content == "true"
+                val chatId = update["chat_id"]?.jsonPrimitive?.longOrNull
+                val ids = (update["message_ids"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }?.toSet().orEmpty()
+                if (permanent && chatId != null && ids.isNotEmpty()) {
+                    store.deleteMessages(chatId, ids)
+                    _messageCount.value = store.messages().size
+                }
+            }
+            "updateChatTitle" -> {
+                val chatId = update["chat_id"]?.jsonPrimitive?.longOrNull
+                val title = update["title"]?.jsonPrimitive?.content
+                if (chatId != null && !title.isNullOrBlank()) {
+                    store.chat(chatId)?.let { store.saveChats(listOf(it.copy(title = title))) }
+                }
+            }
+            "updateNewChat" -> {
+                val chatObj = update["chat"]?.jsonObject?.toString()
+                if (chatObj != null) {
+                    TelegramMapping.chatFrom(chatObj)?.let { mapped ->
+                        store.saveChats(listOf(StoredChat(mapped.id, mapped.title, mapped.kind.name)))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun surfaceIfError(reply: JsonObject?, action: String) {
+        if (reply == null) {
+            _auth.value = _auth.value.copy(error = "Telegram did not answer ($action) — check your connection and try again.")
+            return
+        }
+        if (reply["@type"]?.jsonPrimitive?.content == "error") {
+            val code = reply["code"]?.jsonPrimitive?.longOrNull ?: 0
+            val raw = reply["message"]?.jsonPrimitive?.content ?: "unknown error"
+            val friendly = when {
+                raw.contains("PHONE_NUMBER_INVALID", true) -> "Phone number format is invalid. Use international format, e.g. +98912…"
+                raw.contains("PHONE_CODE_INVALID", true) -> "That login code was incorrect. Please check and enter it again."
+                raw.contains("PHONE_CODE_EXPIRED", true) -> "That login code expired. Request a new one."
+                raw.contains("PASSWORD_HASH_INVALID", true) -> "Incorrect two-step verification password."
+                raw.contains("FLOOD_WAIT", true) || code == 429L -> "Too many attempts. Please wait a moment before retrying ($raw)."
+                else -> "$raw (code $code)"
+            }
+            _auth.value = _auth.value.copy(error = friendly)
+            log("$action rejected: $code $raw")
         }
     }
 
     suspend fun submitPhone(phone: String) {
         val client = client ?: return
+        val normalized = phone.trim().replace(" ", "")
+        if (normalized.isBlank()) {
+            _auth.value = _auth.value.copy(error = "Enter your phone number in international format (+98912…).")
+            return
+        }
         _busy.value = true
-        client.send(parse(TdRequests.setPhoneNumber(phone)))
-        _busy.value = false
+        _auth.value = _auth.value.copy(error = null)
+        try {
+            surfaceIfError(client.send(parse(TdRequests.setPhoneNumber(normalized))), "phone")
+        } finally {
+            _busy.value = false
+        }
     }
 
     suspend fun submitCode(code: String) {
         val client = client ?: return
         _busy.value = true
-        client.send(parse(TdRequests.checkCode(code)))
-        _busy.value = false
+        _auth.value = _auth.value.copy(error = null)
+        try {
+            surfaceIfError(client.send(parse(TdRequests.checkCode(code.trim()))), "code")
+        } finally {
+            _busy.value = false
+        }
     }
 
     suspend fun submitPassword(password: String) {
         val client = client ?: return
         _busy.value = true
-        client.send(parse(TdRequests.checkPassword(password)))
-        _busy.value = false
+        _auth.value = _auth.value.copy(error = null)
+        try {
+            surfaceIfError(client.send(parse(TdRequests.checkPassword(password))), "password")
+        } finally {
+            _busy.value = false
+        }
     }
 
     /**
@@ -211,6 +278,8 @@ class TelegramEngine(
         }
         _busy.value = true
         try {
+            // Ask TDLib to fetch the server-side chat list into its cache first (404 = already complete).
+            client.send(parse(TdRequests.loadChats(limit)), timeoutMs = 15_000)
             val listResponse = client.send(parse(TdRequests.getChats(limit))) ?: run {
                 log("chat list: no answer")
                 return store.chats()
@@ -273,15 +342,21 @@ class TelegramEngine(
             }
             log("syncing ${chatIds.size} chat(s)")
 
-            // Known chats keep their cursors; new ones start empty and get the recent slice.
+            // Restore persisted cursors so incremental sync fetches new messages and backfill resumes cleanly.
             val states = linkedMapOf<Long, ChatSyncState>()
             for (chatId in chatIds) {
-                val known = store.chats().firstOrNull { it.id == chatId }
+                val known = store.chat(chatId)
+                val kind = known?.kind?.let { runCatching { ChatKind.valueOf(it) }.getOrNull() } ?: ChatKind.PRIVATE
                 states[chatId] = ChatSyncState(
                     chatId = chatId.toString(),
-                    kind = ChatKind.PRIVATE,
+                    kind = kind,
                     lastMessageAtMs = known?.newestMessageMs ?: 0,
-                    recentSliceDone = (known?.messageCount ?: 0) > 0,
+                    newestLoadedMsgId = known?.newestLoadedMsgId,
+                    oldestLoadedMsgId = known?.oldestLoadedMsgId,
+                    // Always check the head once per sync so messages missed while offline are picked up.
+                    recentSliceDone = false,
+                    fullyBackfilled = known?.fullyBackfilled ?: false,
+                    floodWaitUntilMs = known?.floodWaitUntilMs,
                 )
             }
             if (states.isEmpty()) {
@@ -298,10 +373,15 @@ class TelegramEngine(
                         break
                     }
                     is SyncAction.Wait -> {
-                        val waitMs = (action.untilMs - System.currentTimeMillis()).coerceIn(0, 60_000)
+                        val remaining = action.untilMs - System.currentTimeMillis()
+                        if (remaining > 60_000L) {
+                            log("rate-limited for ${remaining / 1000}s — pausing sync for later")
+                            break
+                        }
+                        val waitMs = remaining.coerceAtLeast(500L)
                         log("server asked to wait: ${action.reason} (${waitMs / 1000}s)")
                         delay(waitMs)
-                        break
+                        continue
                     }
                     is SyncAction.FetchRecent -> {
                         val chatId = action.chatId.toLongOrNull() ?: break
@@ -371,12 +451,27 @@ class TelegramEngine(
         val chat = store.chats().firstOrNull { it.id == chatId }?.let {
             TelegramChat(it.id, it.title, runCatching { ChatKind.valueOf(it.kind) }.getOrDefault(ChatKind.PRIVATE))
         }
-        val added = store.merge(messages, chat, nowMs = System.currentTimeMillis())
+        // TDLib often returns a single cached message on the first getChatHistory(0) call;
+        // pull one follow-up page immediately so the recent slice is genuinely populated.
+        var collected = messages
+        if (fromMessageId == 0L && collected.size in 1..2 && limit > 2) {
+            val pivot = collected.minOf { it.id }
+            val follow = client.send(parse(TdRequests.getChatHistory(chatId, pivot, limit)))
+            if (follow != null && follow["@type"]?.jsonPrimitive?.content != "error") {
+                collected = (collected + TelegramMapping.fromHistoryPage(follow.toString()))
+                    .distinctBy { it.chatId to it.id }
+            }
+        }
+        val reachedEnd = collected.isEmpty() || (fromMessageId != 0L && collected.size == 1 && collected.first().id == fromMessageId)
+        val added = store.merge(collected, chat, nowMs = System.currentTimeMillis(), fullyBackfilled = if (reachedEnd) true else null)
         val current = states.getValue(chatId)
+        val newOldest = listOfNotNull(current.oldestLoadedMsgId, collected.minOfOrNull { it.id }).minOrNull()
+        val newNewest = listOfNotNull(current.newestLoadedMsgId, collected.maxOfOrNull { it.id }).maxOrNull()
         states[chatId] = current.copy(
             recentSliceDone = current.recentSliceDone || fromMessageId == 0L,
-            oldestLoadedMsgId = messages.minOfOrNull { it.id } ?: current.oldestLoadedMsgId,
-            fullyBackfilled = messages.isEmpty(),
+            newestLoadedMsgId = newNewest,
+            oldestLoadedMsgId = newOldest,
+            fullyBackfilled = current.fullyBackfilled || reachedEnd,
             consecutiveErrors = 0,
         )
         if (added > 0) log("chat $chatId: +$added")
@@ -462,7 +557,8 @@ class TelegramEngine(
     }
 
     companion object {
-        private val FLOOD_WAIT = Regex("""FLOOD_WAIT_(\d+)""")
+        // Matches both MTProto FLOOD_WAIT_42 and TDLib HTTP 429 "Too Many Requests: retry after 42".
+        private val FLOOD_WAIT = Regex("""(?:FLOOD_WAIT_|retry after\s+)(\d+)""", RegexOption.IGNORE_CASE)
         private val json = Json { ignoreUnknownKeys = true }
 
         private fun parse(raw: String): JsonObject =

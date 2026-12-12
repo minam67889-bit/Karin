@@ -42,11 +42,16 @@ public class EnergyVad(
      * −42 dBFS; at −38 it counted as silence, so a soft-spoken sentence never became a segment and the app
      * showed "nothing waiting". The relative floor (+9 dB over the room) still keeps a noisy room quiet.
      */
-    public val absoluteThresholdDb: Double = -45.0,
-    private val marginDb: Double = 9.0,
-    private val hangoverMs: Long = 600,
+    // Tuned for far-field room capture (1.5–4 m): -52 dBFS catches soft Persian speech without
+    // triggering on digital silence; hysteresis prevents chopping mid-word fricatives.
+    public val absoluteThresholdDb: Double = -52.0,
+    private val marginDb: Double = 6.5,
+    private val closeMarginDb: Double = 3.5,
+    private val hangoverMs: Long = 750,
     private val maxSegmentMs: Long = 60_000,
     private val floorAdapt: Double = 0.05,
+    private val floorRiseAdapt: Double = 0.008,
+    private val minOnsetFrames: Int = 2,
 ) {
     public val frameSamples: Int = sampleRate * frameMs / 1000
 
@@ -55,24 +60,48 @@ public class EnergyVad(
     private var speechStartMs: Long = 0
     private var lastVoiceMs: Long = 0
     private var peakDb: Double = MIN_DB
+    private var onsetCount: Int = 0
+    private var onsetStartMs: Long = 0
+    private var hpPrevX: Double = 0.0
+    private var hpPrevY: Double = 0.0
 
     /** Current estimate of the room, exposed for the status screen and for tests. */
     public val noiseFloorDb: Double get() = floorDb
 
+    public fun reset() {
+        floorDb = INITIAL_FLOOR_DB
+        inSpeech = false
+        onsetCount = 0
+        peakDb = MIN_DB
+        hpPrevX = 0.0
+        hpPrevY = 0.0
+    }
+
     public fun accept(frame: ShortArray, atMs: Long): VadResult {
         val level = levelDb(frame)
         val events = mutableListOf<VadEvent>()
-        val threshold = max(absoluteThresholdDb, floorDb + marginDb)
-        val voiced = level > threshold
+        val openThreshold = max(absoluteThresholdDb, floorDb + marginDb)
+        val closeThreshold = max(absoluteThresholdDb - 3.0, floorDb + closeMarginDb)
+        val voiced = if (inSpeech) level > closeThreshold else level > openThreshold
 
         if (!inSpeech) {
-            if (!voiced) floorDb += floorAdapt * (level - floorDb)
             if (voiced) {
-                inSpeech = true
-                speechStartMs = atMs
-                lastVoiceMs = atMs
-                peakDb = level
-                events += VadEvent.SpeechStart(atMs)
+                if (onsetCount == 0) onsetStartMs = atMs
+                onsetCount++
+                if (onsetCount >= minOnsetFrames) {
+                    inSpeech = true
+                    speechStartMs = onsetStartMs
+                    lastVoiceMs = atMs
+                    peakDb = level
+                    onsetCount = 0
+                    events += VadEvent.SpeechStart(speechStartMs)
+                }
+            } else {
+                onsetCount = 0
+                // Asymmetric adaptation: drop fast when the room quiets, rise very slowly so a
+                // distant speaker just below margin is not swallowed into the noise floor.
+                val rate = if (level < floorDb) floorAdapt else floorRiseAdapt
+                floorDb += rate * (level - floorDb)
             }
         } else {
             if (level > peakDb) peakDb = level
@@ -81,31 +110,37 @@ public class EnergyVad(
             val silentFor = atMs - lastVoiceMs
 
             if (duration >= maxSegmentMs) {
-                // A monologue must not become one 40-minute segment: cut, and keep recording.
                 events += VadEvent.SpeechEnd(speechStartMs, atMs, BoundaryReason.MAX_LEN, peakDb)
                 speechStartMs = atMs
                 lastVoiceMs = atMs
                 peakDb = level
                 events += VadEvent.SpeechStart(atMs)
             } else if (silentFor >= hangoverMs) {
-                // The segment ends where the voice ended, not where the hangover expired: charging
-                // 600 ms of silence to every utterance would inflate both durations and storage.
-                val end = lastVoiceMs + frameMs
-                events += VadEvent.SpeechEnd(speechStartMs, end, BoundaryReason.SILENCE, peakDb)
+                // Report actual end of buffered audio (atMs) so sample count and timestamps match,
+                // while retaining a short natural tail for Whisper's decoder.
+                events += VadEvent.SpeechEnd(speechStartMs, atMs, BoundaryReason.SILENCE, peakDb)
                 inSpeech = false
-                floorDb += floorAdapt * (level - floorDb)
+                val rate = if (level < floorDb) floorAdapt else floorRiseAdapt
+                floorDb += rate * (level - floorDb)
             }
         }
         return VadResult(level, inSpeech, events)
     }
 
-    /** -90 dBFS floor so log(0) never becomes -Infinity in a StateFlow. */
+    /**
+     * -90 dBFS floor with a 1st-order ~85 Hz high-pass filter so DC offset, table rumble and AC hum
+     * cannot inflate the room floor and mask distant voices.
+     */
     private fun levelDb(frame: ShortArray): Double {
         if (frame.isEmpty()) return MIN_DB
+        val alpha = 0.967 // ~85 Hz at 16 kHz (gentle DC/rumble removal at higher rates too)
         var sum = 0.0
         for (s in frame) {
-            val v = s.toDouble()
-            sum += v * v
+            val x = s.toDouble()
+            val y = alpha * (hpPrevY + x - hpPrevX)
+            hpPrevX = x
+            hpPrevY = y
+            sum += y * y
         }
         val rms = sqrt(sum / frame.size)
         if (rms < 1.0) return MIN_DB

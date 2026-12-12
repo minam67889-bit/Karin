@@ -182,6 +182,7 @@ class ChatController(
         )
         var extra = emptyList<JsonObject>()
         var user: String? = question
+        var questionAnchored = false
         var last = ""
         repeat(MAX_TOOL_ROUNDS) {
             val turn = session.chatEngine.cloudComplete(
@@ -230,9 +231,13 @@ class ChatController(
                     put("content", output)
                 }
             }
-            extra = extra + assistant + results
-            // The tool's answer is the last message; the worker accepts that, and the model now has the content
-            // it asked for.
+            // Anchor the user's question into `extra` on the first tool round so subsequent rounds
+            // still know what the owner asked when `userOverride` becomes empty.
+            val anchor = if (!questionAnchored) {
+                questionAnchored = true
+                listOf(buildJsonObject { put("role", "user"); put("text", question) })
+            } else emptyList()
+            extra = extra + anchor + assistant + results
             user = ""
             status = "reading what the tool found…"
         }
@@ -328,7 +333,9 @@ class ChatController(
                         messages = updated.messages + assistant,
                         updatedAt = System.currentTimeMillis(),
                     )
-                    session.chats.save(withAnswer); current = withAnswer; streamingText = answer; refresh()
+                    session.chats.save(withAnswer); current = withAnswer; streamingText = ""; refresh()
+                } else {
+                    error = "The cloud model finished its tool calls without returning an answer. Please try again."
                 }
                 busy = false; status = null
                 return@launch

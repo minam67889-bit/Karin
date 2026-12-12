@@ -27,7 +27,11 @@ public object TdRequests {
         put("use_test_dc", useTestDc)
         put("database_directory", databaseDirectory)
         put("files_directory", filesDirectory)
-        put("use_file_database", false)        // message cache on disk is what we are replacing
+        // Deliberately off (audit patch rejected here): TDLib's own databases would keep message text and chat
+        // metadata on disk outside our encrypted store, and this patch passed an empty encryption key — a
+        // plaintext copy of exactly what D-053 promises is encrypted. Our store replaces them; the cold-start
+        // CHAT_NOT_FOUND the audit reported is handled by loading the chat before reading history (D-095).
+        put("use_file_database", false)
         put("use_chat_info_database", false)
         put("use_message_database", false)
         put("use_secret_chats", false)
@@ -66,11 +70,21 @@ public object TdRequests {
         put("last_name", "")
     }.toString()
 
+    /**
+     * Asks TDLib to pull chats from the server into the local chat list. Must be called before
+     * [getChats] on a fresh or resumed session; returns 404 once all chats are loaded.
+     */
+    public fun loadChats(limit: Int = 100): String = buildJsonObject {
+        put("@type", "loadChats")
+        put("chat_list", buildJsonObject { put("@type", "chatListMain") })
+        put("limit", limit.coerceIn(1, 200))
+    }.toString()
+
     /** Returns `{"@type":"chats","chat_ids":[...]}` — the main chat list, newest first. */
     public fun getChats(limit: Int = 100): String = buildJsonObject {
         put("@type", "getChats")
         put("chat_list", buildJsonObject { put("@type", "chatListMain") })
-        put("limit", limit)
+        put("limit", limit.coerceIn(1, 500))
     }.toString()
 
     /**
@@ -91,7 +105,8 @@ public object TdRequests {
             put("chat_id", chatId)
             put("from_message_id", fromMessageId)
             put("offset", offset)
-            put("limit", limit)
+            // TDLib hard-caps getChatHistory at 100 messages per call.
+            put("limit", limit.coerceIn(1, 100))
             put("only_local", false)
         }.toString()
 

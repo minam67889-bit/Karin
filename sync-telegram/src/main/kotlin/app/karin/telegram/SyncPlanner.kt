@@ -30,7 +30,8 @@ public sealed class SyncAction {
 }
 
 public class SyncPlanner(
-    private val recentSliceSize: Int = 200,
+    // TDLib rejects getChatHistory limits above 100; keep the planner within the wire contract.
+    private val recentSliceSize: Int = 100,
     private val pageSize: Int = 100,
     private val maxConsecutiveErrors: Int = 3,
 ) {
@@ -64,12 +65,17 @@ public class SyncPlanner(
         return SyncAction.Idle
     }
 
-    /** Exponential backoff with jitter, capped — never a retry storm (TELEGRAM_INTEGRATION §8). */
-    public fun backoffMs(consecutiveErrors: Int, jitterFraction: Double = 0.2): Long {
+    /** Exponential backoff with bounded jitter, capped — never a retry storm (TELEGRAM_INTEGRATION §8). */
+    public fun backoffMs(
+        consecutiveErrors: Int,
+        jitterFraction: Double = 0.2,
+        randomUnit: Double = kotlin.random.Random.nextDouble(),
+    ): Long {
         if (consecutiveErrors <= 0) return 0
         val base = 1_000L shl (consecutiveErrors - 1).coerceAtMost(10)
         val capped = base.coerceAtMost(15 * 60_000L)
-        return (capped * (1.0 + jitterFraction)).toLong()
+        val spread = jitterFraction.coerceIn(0.0, 0.5) * (randomUnit.coerceIn(0.0, 1.0) * 2.0 - 1.0)
+        return (capped * (1.0 + spread)).toLong().coerceAtLeast(500L)
     }
 
     public fun shouldDisable(chat: ChatSyncState): Boolean = chat.consecutiveErrors >= maxConsecutiveErrors

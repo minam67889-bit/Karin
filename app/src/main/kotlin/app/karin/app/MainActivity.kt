@@ -22,14 +22,14 @@ import app.karin.app.capture.CaptureController
 import app.karin.app.chat.ChatController
 import app.karin.app.memory.CardsController
 import app.karin.app.model.ModelsController
-import app.karin.app.ui.ModelsScreen
 import app.karin.app.ui.KarinTheme
 import app.karin.app.telegram.TelegramController
 import app.karin.app.ui.CaptureScreen
 import app.karin.app.ui.ChatScreen
+import app.karin.app.ui.HomeScreen
 import app.karin.app.ui.LockScreen
 import app.karin.app.ui.MemoryScreen
-import app.karin.app.ui.StatusScreen
+import app.karin.app.ui.SettingsScreen
 import app.karin.app.ui.TelegramScreen
 import kotlinx.coroutines.launch
 
@@ -82,18 +82,18 @@ fun KarinRoot(graph: AppGraph) {
 // One glyph per tab, and never a first letter: "Memory" and "Models" both start with M and the bar showed
 // two identical "M"s, which is how a navigation bar stops being read (D-097).
 private enum class Tab(val label: String, val glyph: String) {
-    CHAT("Chat", "✦"),
-    MEMORY("Memory", "❏"),
+    HOME("Home", "⌂"),
+    MEMORY("Memory", "◈"),
     RECORD("Record", "●"),
-    TELEGRAM("Telegram", "✈"),
-    MODELS("Models", "◈"),
-    STATUS("Status", "≡"),
+    CONVERSATIONS("Chats", "◎"),
+    SETTINGS("Settings", "⚙"),
 }
 
 @Composable
 private fun AppShell(graph: AppGraph, session: AppSession) {
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(Tab.CHAT) }
+    var tab by remember { mutableStateOf(Tab.HOME) }
+    var showTelegram by remember { mutableStateOf(false) }
     val appContext = LocalContext.current.applicationContext
     // One TDLib client for the whole process: the assistant's read-only tool and the Telegram tab must never
     // open two clients on the same database (D-086, D-100).
@@ -114,7 +114,8 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     val telegram = remember(session) {
         TelegramController(session, appContext.filesDir, scope) { question, pinned ->
             chat.askNow(question, pinned)
-            tab = Tab.CHAT
+            showTelegram = false
+            tab = Tab.CONVERSATIONS
         }
     }
     val models = remember(session) { ModelsController(session, scope, session.models.modelsDir) }
@@ -135,8 +136,8 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
                             when (entry) {
                                 Tab.MEMORY -> cards.refresh()
                                 Tab.RECORD -> capture.refresh()
-                                Tab.MODELS -> models.refresh()
-                                Tab.TELEGRAM -> telegram.refresh()
+                                Tab.CONVERSATIONS -> { chat.refresh(); telegram.refresh() }
+                                Tab.SETTINGS -> models.refresh()
                                 else -> Unit
                             }
                         },
@@ -149,12 +150,17 @@ private fun AppShell(graph: AppGraph, session: AppSession) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.CHAT -> ChatScreen(chat)
+                Tab.HOME -> HomeScreen(
+                    session = session,
+                    onAsk = { q -> chat.askNow(q); showTelegram = false; tab = Tab.CONVERSATIONS },
+                    onOpenRecord = { tab = Tab.RECORD },
+                    onOpenTelegram = { showTelegram = true; tab = Tab.CONVERSATIONS },
+                    onOpenMemory = { tab = Tab.MEMORY },
+                )
+                Tab.MEMORY -> MemoryScreen(cards, onOpenModels = { tab = Tab.SETTINGS })
                 Tab.RECORD -> CaptureScreen(capture)
-                Tab.TELEGRAM -> TelegramScreen(telegram)
-                Tab.MEMORY -> MemoryScreen(cards, onOpenModels = { tab = Tab.MODELS })
-                Tab.MODELS -> ModelsScreen(models)
-                Tab.STATUS -> StatusScreen(graph, session, chat.models.size, chat.loadedModelId) {
+                Tab.CONVERSATIONS -> if (showTelegram) TelegramScreen(telegram) else ChatScreen(chat)
+                Tab.SETTINGS -> SettingsScreen(graph, session, models, chat.models.size, chat.loadedModelId) {
                     chat.refresh()
                     cards.refresh()
                     telegram.refresh()

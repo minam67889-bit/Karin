@@ -44,7 +44,7 @@ public object TelegramAuth {
         "authorizationStateWaitPassword" -> AuthStep.NEED_PASSWORD
         "authorizationStateWaitRegistration" -> AuthStep.NEED_REGISTRATION
         "authorizationStateReady" -> AuthStep.READY
-        "authorizationStateClosing", "authorizationStateClosed" -> AuthStep.CLOSED
+        "authorizationStateLoggingOut", "authorizationStateClosing", "authorizationStateClosed" -> AuthStep.CLOSED
         else -> AuthStep.OTHER
     }
 
@@ -55,7 +55,9 @@ public object TelegramAuth {
      */
     public fun reduce(current: AuthState, authorizationState: String?, error: String? = null): AuthState {
         val step = authorizationState?.let { stepOf(it) } ?: current.step
-        val clearedError = if (step == AuthStep.READY) null else current.error
+        // Clear any previous error whenever TDLib advances to a new step (not only READY),
+        // so a corrected phone number does not leave a stale error banner on the code screen.
+        val clearedError = if (step != current.step || step == AuthStep.READY) null else current.error
         return AuthState(step = step, error = error ?: clearedError)
     }
 }

@@ -45,7 +45,11 @@ object VoiceFeatures {
      */
     fun of(pcm: ShortArray, sampleRate: Int = 16_000): FloatArray? {
         if (pcm.size < FRAME * 2 || sampleRate <= 0) return null
-        val samples = DoubleArray(pcm.size) { pcm[it] / 32_768.0 }
+        // Pre-emphasis (0.97) boosts higher formants that carry speaker timbre and are attenuated at distance.
+        val rawSamples = DoubleArray(pcm.size) { pcm[it] / 32_768.0 }
+        val samples = DoubleArray(pcm.size) { i ->
+            if (i == 0) rawSamples[0] else rawSamples[i] - 0.97 * rawSamples[i - 1]
+        }
         val filters = melFilters(sampleRate)
         val bins = FRAME / 2 + 1
 
@@ -83,15 +87,20 @@ object VoiceFeatures {
         for (i in 0 until CEPS) spread[i] = sqrt(spread[i])
 
         val pitch = if (pitches.isEmpty()) 0.0 else pitches.sorted()[pitches.size / 2]
-        val loudnessDb = 20.0 * log10(rmsList.average().coerceAtLeast(1e-6)).coerceIn(-70.0, 0.0)
+        // Dynamic-range stability (spread of log-RMS) replaces raw absolute loudness so the same
+        // speaker 20 cm vs 3 m away produces a consistent embedding after far-field AGC.
+        val logRms = rmsList.map { 20.0 * log10(it.coerceAtLeast(1e-6)) }
+        val rmsMean = logRms.average()
+        val rmsSpread = sqrt(logRms.sumOf { (it - rmsMean).pow(2) } / logRms.size).coerceIn(0.0, 20.0)
 
         val vector = FloatArray(DIM)
         for (i in 0 until CEPS) {
             vector[i] = mean[i].toFloat()
             vector[CEPS + i] = spread[i].toFloat()
         }
-        vector[2 * CEPS] = (pitch / 100.0).toFloat()
-        vector[2 * CEPS + 1] = ((loudnessDb + 70.0) / 70.0).toFloat()
+        // Keep pitch as a gentle auxiliary cue (centered in [0..0.5] rather than 1.0..3.0 dominating MFCCs).
+        vector[2 * CEPS] = if (pitch > 0.0) ((pitch - 150.0) / 500.0).toFloat() else 0f
+        vector[2 * CEPS + 1] = (rmsSpread / 40.0).toFloat()
 
         // Unit length, so cosine similarity is a dot product and no dimension can dominate by scale alone.
         val norm = sqrt(vector.sumOf { (it * it).toDouble() })

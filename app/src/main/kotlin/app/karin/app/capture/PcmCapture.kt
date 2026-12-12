@@ -61,6 +61,10 @@ class PcmCapture(
         var openStartMs = 0L
         var openPeakDb = -90.0
         var buffer: MutableList<ShortArray>? = null
+        // 300 ms pre-roll ring buffer so soft Persian onset consonants (س، ش، چ، ف، پ) are never clipped
+        // before the VAD confirms speech.
+        val preRollMaxFrames = (PRE_ROLL_MS / vad.frameMs).coerceAtLeast(4)
+        val preRoll = ArrayDeque<ShortArray>(preRollMaxFrames + 1)
         var lastAtMs = 0L
         var lastLevelPush = 0L
         var saved = 0
@@ -85,7 +89,10 @@ class PcmCapture(
                 )
             }
             // whisper has no resampler of its own; bring the audio to 16 kHz once, here.
-            val pcm = AudioRate.toWhisperRate(raw, deviceRate)
+            // Apply gentle 80 Hz high-pass + bounded RMS gain (max +18 dB) so distant speakers reach
+            // Whisper's sweet spot without distorting spectral shape used by VoiceFeatures.
+            val resampled = AudioRate.toWhisperRate(raw, deviceRate)
+            val pcm = conditionFarField(resampled, AudioRate.WHISPER_RATE)
             val record = spool.save(
                 pcm = pcm,
                 startMs = startMs,
@@ -116,21 +123,29 @@ class PcmCapture(
                     onLevel(result.levelDb, result.inSpeech, vad.noiseFloorDb)
                 }
 
+                val copy = frame.copyOf(read)
                 for (event in result.events) {
                     when (event) {
                         is VadEvent.SpeechStart -> {
-                            buffer = mutableListOf()
-                            openStartMs = event.atMs
+                            val seeded = mutableListOf<ShortArray>()
+                            val preRollMs = preRoll.size.toLong() * vad.frameMs
+                            seeded.addAll(preRoll)
+                            preRoll.clear()
+                            buffer = seeded
+                            openStartMs = (event.atMs - preRollMs).coerceAtLeast(0L)
                             openPeakDb = result.levelDb
                         }
                         is VadEvent.SpeechEnd -> {
-                            persist(event.startMs, event.endMs, event.reason, event.peakDb)
+                            persist(openStartMs, event.endMs, event.reason, event.peakDb)
                         }
                     }
                 }
                 if (result.inSpeech) {
-                    buffer?.add(frame.copyOf(read))
+                    buffer?.add(copy)
                     if (result.levelDb > openPeakDb) openPeakDb = result.levelDb
+                } else {
+                    if (preRoll.size >= preRollMaxFrames) preRoll.removeFirst()
+                    preRoll.addLast(copy)
                 }
             }
             Result.success(saved)
@@ -174,20 +189,67 @@ class PcmCapture(
             .setSampleRate(vad.sampleRate)
             .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
             .build()
-        return runCatching {
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-                .setAudioFormat(format)
-                // Room for several frames: a device that answers with 48 kHz needs three times the samples
-                // per frame, and a buffer sized for 16 kHz would return partial reads all day.
-                .setBufferSizeInBytes(maxOf(minBuffer * 2, vad.frameSamples * 2 * 8, 48_000 * 2))
-                .build()
-                .takeIf { it.state == AudioRecord.STATE_INITIALIZED }
-        }.getOrNull()
+        val bufferBytes = maxOf(minBuffer * 2, vad.frameSamples * 2 * 8, 48_000 * 2)
+        // Prefer VOICE_RECOGNITION (flat response, no aggressive OEM noise-gate), fall back to MIC
+        // and CAMCORDER (often better far-field sensitivity on Huawei/EMUI devices).
+        val sources = listOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.CAMCORDER,
+        )
+        for (source in sources) {
+            val built = runCatching {
+                AudioRecord.Builder()
+                    .setAudioSource(source)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .build()
+                    .takeIf { it.state == AudioRecord.STATE_INITIALIZED }
+            }.getOrNull()
+            if (built != null) return built
+        }
+        return null
+    }
+
+    /**
+     * Removes DC/table rumble below ~80 Hz and applies bounded linear gain targeting -20 dBFS RMS
+     * (capped at +18 dB and -1 dBFS peak ceiling). Linear scaling preserves MFCC envelope ratios for
+     * speaker identification while lifting distant speakers out of Whisper's low-SNR floor.
+     */
+    private fun conditionFarField(pcm: ShortArray, sampleRate: Int): ShortArray {
+        if (pcm.isEmpty()) return pcm
+        val rc = 1.0 / (2.0 * Math.PI * 80.0)
+        val dt = 1.0 / sampleRate
+        val alpha = rc / (rc + dt)
+        val filtered = DoubleArray(pcm.size)
+        var prevX = 0.0
+        var prevY = 0.0
+        var sumSq = 0.0
+        var peak = 0.0
+        for (i in pcm.indices) {
+            val x = pcm[i].toDouble()
+            val y = alpha * (prevY + x - prevX)
+            prevX = x
+            prevY = y
+            filtered[i] = y
+            sumSq += y * y
+            val ay = kotlin.math.abs(y)
+            if (ay > peak) peak = ay
+        }
+        val rms = kotlin.math.sqrt(sumSq / pcm.size)
+        if (rms < 8.0 || peak < 16.0) return pcm
+        val targetRms = Short.MAX_VALUE * 0.10 // -20 dBFS
+        val maxGain = 7.94                     // +18 dB ceiling to avoid amplifying pure room hiss
+        val peakSafeGain = (Short.MAX_VALUE * 0.89) / peak
+        val gain = (targetRms / rms).coerceIn(0.5, minOf(maxGain, peakSafeGain))
+        return ShortArray(pcm.size) { i ->
+            (filtered[i] * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
     }
 
     private companion object {
         const val MIN_SPEECH_MS = 250L
-        const val LEVEL_PUSH_MS = 200L
+        const val LEVEL_PUSH_MS = 120L
+        const val PRE_ROLL_MS = 300
     }
 }

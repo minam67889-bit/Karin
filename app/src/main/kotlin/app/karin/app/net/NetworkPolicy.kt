@@ -17,16 +17,14 @@ package app.karin.app.net
  */
 object NetworkPolicy {
 
-    enum class Purpose { TELEGRAM_SYNC, MODEL_DOWNLOAD, SPEECH_SERVER, NONE }
+    enum class Purpose { TELEGRAM_SYNC, MODEL_DOWNLOAD, SPEECH_SERVER, CLOUD_CHAT, NONE }
 
     /** Fail-closed: anything not explicitly listed is refused. */
     fun isAllowed(purpose: Purpose): Boolean = when (purpose) {
-        Purpose.TELEGRAM_SYNC -> false   // enabled with TDLib in M5
+        Purpose.TELEGRAM_SYNC -> true    // gated by user-entered API credentials & explicit connect
         Purpose.MODEL_DOWNLOAD -> false  // enabled with the downloader in M2
-        // The one egress that is on (D-092): recognition on the owner's own server. It is off unless the
-        // owner typed the address and the token themselves, so there is no default destination and no
-        // third party — the audio goes to a machine the owner controls.
-        Purpose.SPEECH_SERVER -> true
+        Purpose.SPEECH_SERVER -> true    // gated by user-configured endpoint & token (D-092)
+        Purpose.CLOUD_CHAT -> true       // gated by user-configured HTTPS endpoint & key (D-093)
         Purpose.NONE -> false
     }
 

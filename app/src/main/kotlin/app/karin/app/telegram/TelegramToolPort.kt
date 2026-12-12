@@ -21,14 +21,15 @@ class TelegramToolPort(
      * empty selection means he has not chosen yet, and then everything stored is fair game — refusing everything
      * on a default would look like the same "no access" answer this whole feature exists to remove.
      */
-    private fun allowed(): Set<Long>? = store.selectedChats().takeIf { it.isNotEmpty() }
+    // Fail-closed (D-080): only chats the owner explicitly marked "In Memory" may reach the cloud model.
+    private fun allowed(): Set<Long> = store.selectedChats()
 
-    private fun permitted(chatId: Long): Boolean = allowed()?.let { chatId in it } ?: true
+    private fun permitted(chatId: Long): Boolean = chatId in allowed()
 
     override fun chats(): List<TelegramReadPort.ToolChat> {
         val allowed = allowed()
         return store.chats()
-            .filter { allowed == null || it.id in allowed }
+            .filter { it.id in allowed }
             .map { chat ->
                 TelegramReadPort.ToolChat(
                     id = chat.id,

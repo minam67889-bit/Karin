@@ -121,25 +121,36 @@ class SessionRetriever(
         // Only chats the owner marked "in memory" (D-080). A group full of forwards can be stored and
         // still be none of the assistant's business; nothing unmarked ever reaches a prompt.
         val chosen = telegram.selectedChats()
+        // TelegramStore.messages() is already sorted newest-first; calling asReversed() previously
+        // scanned the 1,000 OLDEST messages and dropped every single one past 30 days.
         val telegramMessages = if (chosen.isEmpty()) emptyList() else telegram.messages()
-        for (message in telegramMessages.asReversed().take(1_000)) {
-            if (message.chatId !in chosen) continue
-            if (message.text.isBlank() || now - message.dateMs > recentWindowMs) continue
+        val chatTitles = telegram.chats().associate { it.id to it.title }
+        for (message in telegramMessages.take(2_500)) {
+            if (message.chatId !in chosen || message.text.isBlank()) continue
             val lexical = overlap(terms, message.text)
             val cosine = semanticScores["tg:${message.chatId}:${message.id}"] ?: 0.0
-            val score = maxOf(lexical, cosine * SEMANTIC_WEIGHT)
-            if (score > 0) {
-                scored += ContextHit(
-                    id = "tg:${message.chatId}:${message.id}",
-                    sourceLabel = "telegram:" + (message.language ?: "mixed"),
-                    text = message.text,
-                    trust = TrustLabel.OBSERVED,
-                    score = score,
-                )
-            }
+            val base = maxOf(lexical, cosine * SEMANTIC_WEIGHT)
+            if (base <= 0) continue
+            // Soft recency boost instead of a hard 30-day cliff so older memories stay retrievable.
+            val ageMs = (now - message.dateMs).coerceAtLeast(0L)
+            val recencyFactor = if (ageMs <= recentWindowMs) 1.0 else 0.85
+            val title = chatTitles[message.chatId]?.takeIf { it.isNotBlank() } ?: message.chatId.toString()
+            scored += ContextHit(
+                id = "tg:${message.chatId}:${message.id}",
+                sourceLabel = "telegram:$title",
+                text = message.text,
+                trust = TrustLabel.OBSERVED,
+                score = base * recencyFactor,
+            )
         }
 
-        return scored.sortedByDescending { it.score }.take(limit)
+        // Deduplicate hits that matched both as a warm/mentioned message and via lexical search,
+        // keeping the highest score so the prompt budget is never wasted on duplicates.
+        return scored
+            .groupBy { it.id }
+            .map { (_, group) -> group.maxBy { it.score } }
+            .sortedByDescending { it.score }
+            .take(limit)
     }
 
     private companion object {

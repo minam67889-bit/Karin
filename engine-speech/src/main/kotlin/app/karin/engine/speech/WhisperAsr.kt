@@ -44,6 +44,18 @@ class WhisperAsrEngine(
                 return@withContext Result.failure(IllegalArgumentException("clip shorter than 250 ms"))
             }
             val floats = FloatArray(pcm.size) { pcm[it] / 32_768.0f }
+            var sumSq = 0.0
+            var peak = 0.0f
+            for (v in floats) {
+                sumSq += v * v
+                val av = kotlin.math.abs(v)
+                if (av > peak) peak = av
+            }
+            val rms = kotlin.math.sqrt(sumSq / floats.size).toFloat()
+            if (rms in 1e-4f..0.06f && peak > 1e-4f) {
+                val gain = (0.10f / rms).coerceAtMost(minOf(8.0f, 0.90f / peak))
+                for (i in floats.indices) floats[i] *= gain
+            }
             val json = WhisperNative.transcribe(handle, floats, threads, language, initialPrompt)
                 ?: return@withContext Result.failure(IllegalStateException("whisper_full failed"))
             val parsed = runCatching { parse(json, sampleRate) }.getOrElse { return@withContext Result.failure(it) }

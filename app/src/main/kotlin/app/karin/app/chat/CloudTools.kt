@@ -200,11 +200,23 @@ object CloudTools {
     /** Arguments arrive as a JSON *string* from the model; a broken string is a refusal, not an exception. */
     fun parseArguments(raw: String?): Map<String, JsonPrimitive>? {
         if (raw.isNullOrBlank()) return emptyMap()
-        val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        // Strip accidental markdown fences and unwrap double-encoded JSON strings produced by some LLMs.
+        var cleaned = raw.trim()
+            .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val first = runCatching { Json.parseToJsonElement(cleaned) }.getOrNull() ?: return null
+        val obj = when (first) {
+            is JsonObject -> first
+            is JsonPrimitive -> if (first.isString) {
+                runCatching { Json.parseToJsonElement(first.content).jsonObject }.getOrNull()
+            } else null
+            else -> null
+        } ?: return null
         val out = LinkedHashMap<String, JsonPrimitive>()
         for ((key, value) in obj) {
+            // JsonNull is a JsonPrimitive whose .content is the literal string "null" — skip it!
+            if (value is kotlinx.serialization.json.JsonNull) continue
             val primitive = value as? JsonPrimitive ?: continue
-            out[key] = primitive
+            out[key.trim()] = primitive
         }
         return out
     }
@@ -261,14 +273,19 @@ class CloudToolRunner(
     suspend fun run(name: String, argumentsJson: String?): String {
         val args = CloudTools.parseArguments(argumentsJson)
             ?: return "tool error: arguments were not valid JSON. Call ${CloudTools.HELP} for the shape."
-        return when (name) {
-            CloudTools.HELP -> CloudTools.helpText(args["tool"]?.content)
-            CloudTools.LIST_CHATS -> listChats(args)
-            CloudTools.USER_INFO -> userInfo(args)
-            CloudTools.READ_CHAT -> readChat(args)
-            CloudTools.SEARCH_MESSAGES -> searchMessages(args)
-            CloudTools.SEARCH_MEMORY -> searchMemory(args)
-            else -> "tool error: '$name' is not a tool this phone exposes.\n\n" + CloudTools.helpText(null)
+        return runCatching {
+            when (name) {
+                CloudTools.HELP -> CloudTools.helpText(args["tool"]?.content)
+                CloudTools.LIST_CHATS -> listChats(args)
+                CloudTools.USER_INFO -> userInfo(args)
+                CloudTools.READ_CHAT -> readChat(args)
+                CloudTools.SEARCH_MESSAGES -> searchMessages(args)
+                CloudTools.SEARCH_MEMORY -> searchMemory(args)
+                else -> "tool error: '$name' is not a tool this phone exposes.\n\n" + CloudTools.helpText(null)
+            }
+        }.getOrElse { failure ->
+            app.karin.app.diagnostic.DiagnosticLog.error("TOOLS", "tool failed", failure, "name" to name)
+            "tool error: $name failed (${failure.message ?: failure::class.simpleName})."
         }
     }
 
@@ -277,9 +294,11 @@ class CloudToolRunner(
         val clean = ref.trim()
         if (clean.isBlank()) return null
         val chats = port.chats()
+        val norm = app.karin.common.FarsiNormalizer.normalize(clean)
         return clean.toLongOrNull()?.let { id -> chats.firstOrNull { it.id == id } }
-            ?: chats.firstOrNull { it.title.equals(clean, ignoreCase = true) }
-            ?: chats.filter { it.title.contains(clean, ignoreCase = true) }.minByOrNull { it.title.length }
+            ?: chats.firstOrNull { app.karin.common.FarsiNormalizer.normalize(it.title) == norm }
+            ?: chats.filter { app.karin.common.FarsiNormalizer.normalize(it.title).contains(norm) }
+                .minByOrNull { it.title.length }
     }
 
     private fun listChats(args: Map<String, JsonPrimitive>): String {

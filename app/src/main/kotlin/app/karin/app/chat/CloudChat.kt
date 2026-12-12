@@ -76,13 +76,16 @@ data class CloudChat(
     /** Host only — the one thing the diagnostic log may record. */
     val host: String get() = base.substringAfter("://").substringBefore('/').ifBlank { "?" }
 
-    val usable: Boolean get() = enabled && base.startsWith("http") && key.isNotBlank()
+    private val isLocalHttp: Boolean
+        get() = base.startsWith("http://127.0.0.1") || base.startsWith("http://localhost") || base.startsWith("http://10.0.2.2")
+
+    val usable: Boolean get() = enabled && (base.startsWith("https://") || isLocalHttp) && key.isNotBlank()
 
     /** Why this cannot work, in a sentence the tab can print; null when it is fine. */
     fun problem(): String? = when {
         !enabled -> "cloud chat is off"
         base.isBlank() -> "no address — paste the worker URL"
-        !base.startsWith("http") -> "the address must start with https:// (or http:// for a local test)"
+        !base.startsWith("https://") && !isLocalHttp -> "remote cloud endpoints must use https:// to protect your API key and memories"
         key.isBlank() -> "no API key"
         else -> null
     }
@@ -139,7 +142,10 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
         val config = settings()
         val problem = config.problem()
         if (problem != null) throw IllegalStateException(problem)
-        val body = buildBody(config, request)
+        if (!app.karin.app.net.NetworkPolicy.isAllowed(app.karin.app.net.NetworkPolicy.Purpose.CLOUD_CHAT)) {
+            throw IllegalStateException("cloud chat network egress is disabled by policy")
+        }
+        val body = buildBody(config, request, stream = config.stream)
         val started = System.currentTimeMillis()
         if (config.stream) {
             var chars = 0
@@ -214,7 +220,10 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
     ): CloudTurn = withContext(Dispatchers.IO) {
         val config = settings()
         config.problem()?.let { throw IllegalStateException(it) }
-        val body = buildBody(config, request, tools, userOverride, extraMessages)
+        if (!app.karin.app.net.NetworkPolicy.isAllowed(app.karin.app.net.NetworkPolicy.Purpose.CLOUD_CHAT)) {
+            throw IllegalStateException("cloud chat network egress is disabled by policy")
+        }
+        val body = buildBody(config, request, tools, userOverride, extraMessages, stream = false)
         val started = System.currentTimeMillis()
         val connection = open(config, CloudChat.CHAT_PATH)
         val text: String
@@ -231,7 +240,7 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
         val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
             ?: throw IllegalStateException("the worker answered with something that is not JSON")
         val calls = parseToolCalls(root)
-        val answer = (root["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        val answer = extractAnswerText(root)
         val finish = (root["finish_reason"] as? JsonPrimitive)?.content ?: if (calls.isEmpty()) "stop" else "tool_calls"
         DiagnosticLog.event(
             "CHAT", "cloud round finished",
@@ -247,23 +256,31 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
                 ?.let { it["message"] as? JsonObject }
                 ?.let { it["tool_calls"] as? JsonArray }
         if (raw == null) return emptyList()
-        return raw.mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            val function = obj["function"] as? JsonObject ?: return@mapNotNull null
+        return raw.mapIndexedNotNull { index, element ->
+            val obj = element as? JsonObject ?: return@mapIndexedNotNull null
+            val function = (obj["function"] as? JsonObject) ?: obj
             val name = (function["name"] as? JsonPrimitive)?.content?.trim().orEmpty()
-            if (name.isBlank()) return@mapNotNull null
+            if (name.isBlank()) return@mapIndexedNotNull null
             // Arguments arrive as a JSON *string* in OpenAI's shape, and as an object from some providers.
             val arguments = when (val args = function["arguments"]) {
-                is JsonPrimitive -> args.content
+                is JsonPrimitive -> if (args is kotlinx.serialization.json.JsonNull) "{}" else args.content
                 is JsonObject -> args.toString()
                 else -> "{}"
             }
             CloudToolCall(
-                id = (obj["id"] as? JsonPrimitive)?.content?.ifBlank { null } ?: "call-$name",
+                id = (obj["id"] as? JsonPrimitive)?.content?.ifBlank { null } ?: "call-$name-$index",
                 name = name,
                 arguments = arguments,
             )
         }
+    }
+
+    private fun extractAnswerText(root: JsonObject): String {
+        (root["text"] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        (root["response"] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val first = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+        val message = first?.get("message") as? JsonObject
+        return (message?.get("content") as? JsonPrimitive)?.content?.trim().orEmpty()
     }
 
     /** `GET /karin/health` — the app's proof that the address, the key and the models are right. */
@@ -312,6 +329,7 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
         tools: JsonArray? = null,
         userOverride: String? = null,
         extraMessages: List<kotlinx.serialization.json.JsonObject> = emptyList(),
+        stream: Boolean = false,
     ): String {
         // Built before the object: a builder lambda cannot read the value it is producing.
         val historyEntries = ArrayList<kotlinx.serialization.json.JsonObject>()
@@ -337,7 +355,9 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
                         request.blocks.forEach { block ->
                             add(
                                 buildJsonObject {
+                                    put("id", block.id)
                                     put("label", block.sourceLabel)
+                                    put("trust", block.trust.name)
                                     put("text", block.text)
                                 },
                             )
@@ -351,7 +371,7 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
             val user = userOverride ?: request.user
             if (user.isNotBlank()) put("user", user)
             put("max_tokens", config.maxTokens.coerceAtLeast(64))
-            put("stream", false)
+            put("stream", stream)
             if (tools != null) put("tools", tools)
             if (tools != null) put("tool_choice", "auto")
             config.temperature?.let { put("temperature", it) }
@@ -366,7 +386,7 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
             readTimeout = config.timeoutSec * 1000
             setRequestProperty("Authorization", "Bearer ${config.key}")
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Accept", if (path == CloudChat.HEALTH_PATH) "application/json" else "text/event-stream")
+            setRequestProperty("Accept", if (path == CloudChat.HEALTH_PATH) "application/json" else "text/event-stream, application/json")
             setRequestProperty("User-Agent", "Karin-Android")
         }
 
@@ -392,7 +412,9 @@ class CloudLlmEngine(private val settings: () -> CloudChat) : LlmEngine {
         val first = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
         val delta = first?.get("delta") as? JsonObject
         (delta?.get("content") as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { return it }
-        return (root["response"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        (root["response"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { return it }
+        // Fallback when a worker replies with a single non-SSE JSON object on a stream request.
+        return extractAnswerText(root)
     }
 
     private fun describe(code: Int, body: String): String {

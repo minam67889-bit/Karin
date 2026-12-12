@@ -75,10 +75,15 @@ public class Consolidator(
         return Decision.Add
     }
 
-    /** Same subject and overlapping topic — the pool worth comparing against. */
-    internal fun sameSlot(a: MemoryItem, b: MemoryItem): Boolean =
-        a.subjectPersonId == b.subjectPersonId ||
-            tokenOverlap(FarsiNormalizer.normalize(a.claim), FarsiNormalizer.normalize(b.claim)) >= tokenOverlapThreshold
+    /**
+     * Same subject AND overlapping topic — never match two null subjects, and never treat two
+     * unrelated facts about the same person ("Ali lives in Tehran" vs "Ali likes tea") as the same slot.
+     */
+    internal fun sameSlot(a: MemoryItem, b: MemoryItem): Boolean {
+        val overlap = tokenOverlap(FarsiNormalizer.normalize(a.claim), FarsiNormalizer.normalize(b.claim))
+        val samePerson = a.subjectPersonId != null && a.subjectPersonId == b.subjectPersonId
+        return (samePerson && overlap >= 0.45) || overlap >= tokenOverlapThreshold
+    }
 
     internal fun equivalent(x: String, y: String): Boolean =
         similarity(x, y) >= mergeThreshold || tokenOverlap(FarsiNormalizer.normalize(x), FarsiNormalizer.normalize(y)) >= 0.92
@@ -90,13 +95,13 @@ public class Consolidator(
             candidate.occurredPrecision == existing.occurredPrecision
         ) return true
 
-        val negations = listOf("not", "no", "never", "cancel", "cancelled", "منتفی", "لغو", "نه")
-        val cNeg = negations.any { candidate.claim.contains(it, ignoreCase = true) }
-        val eNeg = negations.any { existing.claim.contains(it, ignoreCase = true) }
-        return cNeg != eNeg && tokenOverlap(
-            FarsiNormalizer.normalize(candidate.claim),
-            FarsiNormalizer.normalize(existing.claim),
-        ) >= 0.5
+        // Match whole tokens only: substring matching made "no" match "know/now/November" and
+        // Persian "نه" match "خانه" (house) and "برنامه" (plan).
+        val cNorm = FarsiNormalizer.normalize(candidate.claim)
+        val eNorm = FarsiNormalizer.normalize(existing.claim)
+        val cNeg = NEGATION_TOKEN.containsMatchIn(cNorm)
+        val eNeg = NEGATION_TOKEN.containsMatchIn(eNorm)
+        return cNeg != eNeg && tokenOverlap(cNorm, eNorm) >= 0.5
     }
 
     internal fun tokenOverlap(a: String, b: String): Double {
@@ -105,5 +110,12 @@ public class Consolidator(
         if (ta.isEmpty() || tb.isEmpty()) return 0.0
         val inter = ta.intersect(tb).size
         return inter.toDouble() / minOf(ta.size, tb.size)
+    }
+
+    private companion object {
+        val NEGATION_TOKEN = Regex(
+            """(?:^|[\s،,.;:!?])(?:not|no|never|cancel|cancelled|canceled|منتفی|لغو|نه|نیست|نشد|نمیشود|نمی‌شود)(?=$|[\s،,.;:!?])""",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }

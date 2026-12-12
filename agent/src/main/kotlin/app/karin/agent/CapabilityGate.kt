@@ -17,10 +17,14 @@ public class CapabilityGate(private val clockMs: () -> Long) {
         val candidates = grants.filter {
             it.tool == spec.name && it.revokedAtMs == null && (it.expiresAtMs == null || it.expiresAtMs > now)
         }
-        if (candidates.isEmpty()) return Decision.NeedsGrant("no active grant for ${spec.name}")
-
-        val expiredOnly = grants.filter { it.tool == spec.name && it.revokedAtMs == null && it.expiresAtMs != null && it.expiresAtMs <= now }
-        if (candidates.isEmpty() && expiredOnly.isNotEmpty()) return Decision.NeedsGrant("grant for ${spec.name} has expired")
+        if (candidates.isEmpty()) {
+            val expiredOnly = grants.any { it.tool == spec.name && it.revokedAtMs == null && it.expiresAtMs != null && it.expiresAtMs <= now }
+            return if (expiredOnly) {
+                Decision.NeedsGrant("grant for ${spec.name} has expired")
+            } else {
+                Decision.NeedsGrant("no active grant for ${spec.name}")
+            }
+        }
 
         for (chatId in requestedChatIds) {
             val scoped = candidates.any { it.allChats || chatId in it.chatIds }

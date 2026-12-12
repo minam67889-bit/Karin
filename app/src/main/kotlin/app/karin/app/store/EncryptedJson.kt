@@ -4,6 +4,9 @@ import app.karin.crypto.BlobCipher
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Small encrypted JSON documents — conversations, cards, the model registry.
@@ -19,9 +22,12 @@ class EncryptedJson(
     private val dir: File,
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
 ) {
-    fun <T> read(name: String, serializer: KSerializer<T>, fallback: T): T {
+    private val locks = ConcurrentHashMap<String, ReentrantLock>()
+    private fun lockFor(name: String): ReentrantLock = locks.computeIfAbsent(name) { ReentrantLock() }
+
+    fun <T> read(name: String, serializer: KSerializer<T>, fallback: T): T = lockFor(name).withLock {
         val file = File(dir, name)
-        if (!file.exists()) return fallback
+        if (!file.exists()) return@withLock fallback
         return runCatching {
             val plain = cipher.read(file, name.toByteArray())
             json.decodeFromString(serializer, plain.toString(Charsets.UTF_8))
@@ -37,10 +43,10 @@ class EncryptedJson(
         }
     }
 
-    fun <T> write(name: String, serializer: KSerializer<T>, value: T) {
+    fun <T> write(name: String, serializer: KSerializer<T>, value: T) = lockFor(name).withLock {
         dir.mkdirs()
         val file = File(dir, name)
-        val tmp = File(dir, "$name.tmp")
+        val tmp = File(dir, "$name.${Thread.currentThread().id}.${System.nanoTime()}.tmp")
         val bytes = json.encodeToString(serializer, value).toByteArray(Charsets.UTF_8)
         runCatching { cipher.write(tmp, name.toByteArray(), bytes) }
             .onSuccess { StoreHealth.readOk("write:$name") }

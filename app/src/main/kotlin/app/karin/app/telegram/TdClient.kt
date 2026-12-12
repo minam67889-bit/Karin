@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,9 +42,11 @@ class TdClient private constructor(private val handle: Long) {
     private val nextExtra = AtomicLong(1)
     private val sendLock = Mutex()
 
+    // Replay the initial burst (WaitTdlibParameters, connectionState) so a collector attached
+    // right after TdClient.open() never misses the handshake event.
     private val _updates = MutableSharedFlow<JsonObject>(
-        replay = 0,
-        extraBufferCapacity = 512,
+        replay = 16,
+        extraBufferCapacity = 1024,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val updates: SharedFlow<JsonObject> = _updates.asSharedFlow()
@@ -124,7 +127,10 @@ class TdClient private constructor(private val handle: Long) {
         runCatching { send(buildJsonObject { put("@type", "close") }, 3_000) }
         val confirmed = closed.await()
         runCatching { receiver?.cancel() }
+        pending.values.forEach { it.complete(null) }
+        pending.clear()
         runCatching { TdJson.destroy(handle) }
+        runCatching { scope.cancel() }
         receiver = null
         return confirmed
     }

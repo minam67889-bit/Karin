@@ -20,6 +20,7 @@ data class StoredTelegramMessage(
     val storedAtMs: Long = 0,
     /** Owner's own message → right-hand bubble. Defaults to false so older files still read. */
     val outgoing: Boolean = false,
+    val edited: Boolean = false,
 )
 
 @Serializable
@@ -29,6 +30,11 @@ data class StoredChat(
     val kind: String,
     val newestMessageMs: Long = 0,
     val messageCount: Int = 0,
+    /** Persisted sync cursors so incremental sync and deep backfill resume across restarts. */
+    val newestLoadedMsgId: Long? = null,
+    val oldestLoadedMsgId: Long? = null,
+    val fullyBackfilled: Boolean = false,
+    val floodWaitUntilMs: Long? = null,
 )
 
 @Serializable
@@ -117,17 +123,41 @@ class TelegramStore(private val store: EncryptedJson) {
 
     fun chat(chatId: Long): StoredChat? = chats().firstOrNull { it.id == chatId }
 
+    private val lock = Any()
+
     /**
-     * Idempotent merge: a message id is unique per account, so re-syncing the same slice must not
-     * duplicate it. Keeps the store bounded by [maxMessages], oldest first to be dropped.
+     * Idempotent merge keyed by `(chatId, id)` — in TDLib/Telegram, message IDs are unique *per chat*,
+     * NOT per account (every supergroup/channel starts its own sequence at 1<<20). Also updates edited
+     * text in place and preserves `newestMessageMs` when backfilling older pages.
      */
-    fun merge(incoming: List<TelegramMessage>, chat: TelegramChat?, nowMs: Long, maxMessages: Int = 50_000): Int {
-        val existing = messages().associateBy { it.id }.toMutableMap()
+    fun merge(
+        incoming: List<TelegramMessage>,
+        chat: TelegramChat?,
+        nowMs: Long,
+        maxMessages: Int = 50_000,
+        fullyBackfilled: Boolean? = null,
+    ): Int = synchronized(lock) {
+        val existing = messages().associateBy { it.chatId to it.id }.toMutableMap()
         var added = 0
+        var changed = false
         for (message in incoming) {
-            if (existing.containsKey(message.id)) continue
+            val key = message.chatId to message.id
+            val prior = existing[key]
+            if (prior != null) {
+                if (message.edited && prior.text != message.text) {
+                    existing[key] = prior.copy(
+                        text = message.text,
+                        language = app.karin.common.Bilingual.languageHint(message.text),
+                        edited = true,
+                        storedAtMs = nowMs,
+                    )
+                    changed = true
+                }
+                continue
+            }
             added++
-            existing[message.id] = StoredTelegramMessage(
+            changed = true
+            existing[key] = StoredTelegramMessage(
                 id = message.id,
                 chatId = message.chatId,
                 senderId = message.senderId,
@@ -136,28 +166,72 @@ class TelegramStore(private val store: EncryptedJson) {
                 language = app.karin.common.Bilingual.languageHint(message.text),
                 storedAtMs = nowMs,
                 outgoing = message.outgoing,
+                edited = message.edited,
             )
         }
-        val merged = existing.values.sortedByDescending { it.dateMs }.take(maxMessages)
-        store.write(messages, messageSerializer, merged)
+        val merged = if (changed) {
+            existing.values.sortedByDescending { it.dateMs }.take(maxMessages).also {
+                store.write(messages, messageSerializer, it)
+            }
+        } else {
+            existing.values.toList()
+        }
 
-        if (chat != null) {
-            val updated = chats().filterNot { it.id == chat.id } + StoredChat(
-                id = chat.id,
-                title = chat.title,
-                kind = chat.kind.name,
-                newestMessageMs = incoming.maxOfOrNull { it.dateMs } ?: 0,
-                messageCount = merged.count { it.chatId == chat.id },
+        val targetChatId = chat?.id ?: incoming.firstOrNull()?.chatId
+        if (targetChatId != null) {
+            val currentChats = chats()
+            val prev = currentChats.firstOrNull { it.id == targetChatId }
+            val chatMessages = merged.filter { it.chatId == targetChatId }
+            val newestMs = maxOf(
+                prev?.newestMessageMs ?: 0L,
+                incoming.maxOfOrNull { it.dateMs } ?: 0L,
             )
-            store.write(chats, chatSerializer, updated)
+            val newestId = listOfNotNull(prev?.newestLoadedMsgId, chatMessages.maxOfOrNull { it.id }).maxOrNull()
+            val oldestId = listOfNotNull(prev?.oldestLoadedMsgId, chatMessages.minOfOrNull { it.id }).minOrNull()
+            val updatedChat = StoredChat(
+                id = targetChatId,
+                title = chat?.title?.ifBlank { prev?.title.orEmpty() } ?: prev?.title.orEmpty(),
+                kind = chat?.kind?.name ?: prev?.kind ?: ChatKind.PRIVATE.name,
+                newestMessageMs = newestMs,
+                messageCount = chatMessages.size,
+                newestLoadedMsgId = newestId,
+                oldestLoadedMsgId = oldestId,
+                fullyBackfilled = fullyBackfilled ?: prev?.fullyBackfilled ?: false,
+                floodWaitUntilMs = prev?.floodWaitUntilMs,
+            )
+            store.write(chats, chatSerializer, currentChats.filterNot { it.id == targetChatId } + updatedChat)
         }
         return added
     }
 
-    fun clear() {
+    fun applyEdit(chatId: Long, messageId: Long, newText: String, nowMs: Long): Boolean = synchronized(lock) {
+        val all = messages().toMutableList()
+        val idx = all.indexOfFirst { it.chatId == chatId && it.id == messageId }
+        if (idx < 0) return false
+        all[idx] = all[idx].copy(
+            text = newText,
+            language = app.karin.common.Bilingual.languageHint(newText),
+            edited = true,
+            storedAtMs = nowMs,
+        )
+        store.write(messages, messageSerializer, all)
+        return true
+    }
+
+    fun deleteMessages(chatId: Long, messageIds: Set<Long>): Int = synchronized(lock) {
+        if (messageIds.isEmpty()) return 0
+        val all = messages()
+        val kept = all.filterNot { it.chatId == chatId && it.id in messageIds }
+        val removed = all.size - kept.size
+        if (removed > 0) store.write(messages, messageSerializer, kept)
+        return removed
+    }
+
+    fun clear() = synchronized(lock) {
         store.write(messages, messageSerializer, emptyList())
         store.write(chats, chatSerializer, emptyList())
         store.write(selection, ListSerializer(Long.serializer()), emptyList<Long>())
+        store.write(warmName, ListSerializer(Long.serializer()), emptyList<Long>())
     }
 }
 

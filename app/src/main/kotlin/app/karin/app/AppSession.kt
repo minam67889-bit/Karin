@@ -42,6 +42,7 @@ class AppSession(
     val models = ModelManager(context.applicationContext, json, File(graph.dataDir, "models").apply { mkdirs() })
     val chats = ChatStore(json)
     val cards = CardStore(json)
+    val memoryPipeline = app.karin.app.memory.MemoryPipeline(json)
     /** Telegram account data and credentials, encrypted like everything else. */
     val telegram = TelegramStore(json)
 
@@ -105,4 +106,8 @@ class AppSession(
 
 
     fun storageBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    fun close() {
+        workScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
 }
