@@ -683,3 +683,18 @@ rewritten: the switch exists because he asked for one, not because the capabilit
   any, in which case everything stored is reachable rather than nothing.
 * **Tests:** 16 `CloudToolsTest` cases, including help-drift (every tool appears in help), single-tool help, a
   wrong tool name, `from:"me"`, paging with a real cursor, group sender counts, and search-with-no-hits.
+
+### M1.41 — the audit patch, and what happened when it met CI (2026-12-11)
+
+* Applied `karin-669ff7c-repair.patch` (26 files). It compiles — the first CI run reached the tests, which the
+  bundle's author could not do.
+* **VAD tests were built on DC.** Every "speech" frame in `EnergyVadTest` was a constant 6000, which the patch's
+  new 85 Hz high-pass removes by design, so four tests failed against a detector that was working correctly.
+  Rewritten around a 200 Hz tone (period 80 divides the 480-sample frame, so frames stay phase-continuous), and
+  the "one frame opens a segment" case became "a click cannot become a long segment" — a loud transient makes the
+  filter ring for a frame or two, which is exactly enough for two-frame onset, and a 60 ms segment is the honest
+  outcome.
+* **The end boundary was put back** to `lastVoice + one frame` (bounded by the current frame), so a segment no
+  longer includes the hangover it waited for.
+* `git apply --check` and `scripts/check-invariants.sh` were run before the commit; CI (`48976360926`) is green:
+  compile, all module tests, JNI and structural invariants.

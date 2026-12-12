@@ -1112,3 +1112,40 @@ chats so long that a single answer cannot hold them.
 **Consequence.** "پیامهای من با X را بخوان" and "در این گروه فلانی چه گفت" are now expressible with the tools that
 exist, and a model that forgets the arguments can ask. Still unverified on the device (KI-62): the loop compiles
 and its logic is unit-tested, but no real model has called it.
+
+## D-102 — the external audit patch, applied with three deliberate exceptions (2026-12-11)
+
+**Context.** The owner supplied `karin-669ff7c-repair.patch` (26 files, +1082/−217) produced by an outside
+audit. It arrived without a compiler behind it: the bundle states plainly that Gradle, the Android SDK and a
+device were not available. It was applied as delivered, then read back, and three things were not kept.
+
+**Kept, because they fix real defects.**
+* `TelegramStore.merge` keyed messages by `(chatId, id)`. It keyed by `id` alone, and Telegram message ids are
+  per-chat — two groups could silently overwrite each other's messages.
+* Edits (`updateMessageContent`) and deletions (`updateDeleteMessages`) now reach the store; chat titles follow
+  `updateChatTitle`; `updateNewChat` no longer falls through to `Unit` (it was in the `else` branch's comment
+  but never handled).
+* Sync cursors (`newestLoadedMsgId`, `oldestLoadedMsgId`, `fullyBackfilled`, `floodWaitUntilMs`) persist, so a
+  restart resumes instead of re-fetching; `getChatHistory` limits are clamped to TDLib's documented 100.
+* `EncryptedJson` writes to a unique temp name under a per-document lock: two writers on one document used to
+  collide on `$name.tmp`.
+* Cloud: `https://` (or loopback) enforced for the endpoint, `CLOUD_CHAT` added to `NetworkPolicy`, arguments
+  parsed through markdown fences and double-encoded strings, `JsonNull` no longer becomes the literal "null",
+  and the owner's question is anchored into the tool round so round two still knows what was asked.
+* `Consolidator.sameSlot`/negation: negation is matched on whole tokens (`no` no longer matches `know`,
+  `نه` no longer matches `خانه`), and two different facts about the same person no longer merge into one slot.
+
+**Not kept, and why.**
+1. **TDLib's own databases stay off.** The patch set `use_message_database`/`use_chat_info_database` to `true`
+   with `database_encryption_key: ""` — message text and chat metadata on disk, unencrypted, next to an
+   encrypted store that promises exactly the opposite (D-053). The cold-start `CHAT_NOT_FOUND` it cites is
+   already handled by loading the chat before reading history (D-095).
+2. **The VAD segment still ends where the voice ended.** The patch charged the full 750 ms hangover to every
+   segment — 600 ms of speech became a 1.4 s segment, and the comment explaining why that is wrong was deleted
+   in the same hunk. Hysteresis, two-frame onset and the 85 Hz high-pass are kept.
+3. **The tool sees only selected chats.** D-101 let an *empty* selection mean "nothing was excluded". The patch
+   made it fail-closed, which is what D-080 actually says. Kept, because the written rule wins over my convenience
+   default — the empty case now names the fix ("select a chat in Telegram") instead of inventing access.
+
+**Consequence.** The patch changes the shell: Home / Memory / Record / Chats / Settings, with Telegram one tap
+from Chats and Models plus the diagnostic log moved under Settings. Nothing here has been on the phone yet.
