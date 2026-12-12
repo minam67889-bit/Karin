@@ -1,12 +1,26 @@
 package app.karin.engine.speech
 
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+/**
+ * The detector's contract, in wave form rather than in DC.
+ *
+ * These frames used to be constant-amplitude samples (a flat 6000), which is a DC offset, not audio. The
+ * detector now high-passes at ~85 Hz to keep table rumble and hum out of the noise floor, and a DC signal is
+ * exactly what that filter removes — so a test built on DC would either fail or demand the rumble back. A 200 Hz
+ * tone is what a voice looks like to this code, and its period (80 samples) divides the 480-sample frame, so
+ * consecutive frames stay phase-continuous.
+ */
 class EnergyVadTest {
 
-    private fun frame(amplitude: Int): ShortArray = ShortArray(480) { amplitude.toShort() }
+    private fun frame(amplitude: Int): ShortArray {
+        val period = 80 // 200 Hz at 16 kHz
+        return ShortArray(480) { i -> (amplitude * sin(2.0 * PI * (i % period) / period)).toInt().toShort() }
+    }
 
     @Test
     fun `speech surrounded by silence yields one start and one silence boundary`() {
@@ -21,8 +35,11 @@ class EnergyVadTest {
         val start = events.filterIsInstance<VadEvent.SpeechStart>().single()
         val end = events.filterIsInstance<VadEvent.SpeechEnd>().single()
         assertEquals(BoundaryReason.SILENCE, end.reason)
-        assertTrue(end.startMs >= 300, "start should follow the leading silence, was ${start.atMs}")
-        assertTrue(end.endMs - end.startMs >= 600, "segment lost speech: ${end.endMs - end.startMs} ms")
+        // Onset needs two frames (far-field policy), so the start lands one frame after the first loud one.
+        assertTrue(start.atMs >= 300 && start.atMs <= 360, "start should follow the leading silence, was ${start.atMs}")
+        assertTrue(end.endMs - end.startMs >= 540, "segment lost speech: ${end.endMs - end.startMs} ms")
+        // And it must not swallow the whole hangover: 600 ms of speech is not a 1.4 s segment.
+        assertTrue(end.endMs - end.startMs <= 700, "hangover was charged to the segment: ${end.endMs - end.startMs} ms")
         assertTrue(end.peakDb > -30.0, "peak should reflect loud speech, was ${end.peakDb}")
     }
 
@@ -49,19 +66,32 @@ class EnergyVadTest {
         repeat(160) { events += vad.accept(frame(40), t).events; t += 30 }   // ~4.8 s of a quiet fan
 
         assertTrue(events.isEmpty(), "noise was mistaken for speech: $events")
-        assertTrue(vad.noiseFloorDb > -62.0, "the floor should have adapted upward, is ${vad.noiseFloorDb}")
+        assertTrue(vad.noiseFloorDb > -64.0, "the floor should sit near the room, is ${vad.noiseFloorDb}")
+        assertTrue(vad.noiseFloorDb < -58.0, "the floor should track the room downward, is ${vad.noiseFloorDb}")
     }
 
     @Test
-    fun `a single loud frame is reported, and the caller decides if it is too short`() {
+    fun `a brief burst opens and closes within a few frames`() {
         val vad = EnergyVad()
         var t = 0L
         val events = mutableListOf<VadEvent>()
         repeat(5) { events += vad.accept(frame(0), t).events; t += 30 }
-        events += vad.accept(frame(9000), t).events; t += 30              // a door slam
-        repeat(30) { events += vad.accept(frame(0), t).events; t += 30 }
+        repeat(2) { events += vad.accept(frame(9000), t).events; t += 30 }   // a door slam, two frames
+        repeat(40) { events += vad.accept(frame(0), t).events; t += 30 }
 
         val end = events.filterIsInstance<VadEvent.SpeechEnd>().single()
-        assertTrue(end.endMs - end.startMs < 600, "a 30 ms burst must stay short: ${end.endMs - end.startMs}")
+        assertTrue(end.endMs - end.startMs < 600, "a 60 ms burst must stay short: ${end.endMs - end.startMs} ms")
+    }
+
+    @Test
+    fun `a single frame is not enough to open a segment`() {
+        val vad = EnergyVad()
+        var t = 0L
+        val events = mutableListOf<VadEvent>()
+        repeat(5) { events += vad.accept(frame(0), t).events; t += 30 }
+        events += vad.accept(frame(9000), t).events; t += 30
+        repeat(30) { events += vad.accept(frame(0), t).events; t += 30 }
+
+        assertTrue(events.isEmpty(), "one frame of a click should not become a segment: $events")
     }
 }

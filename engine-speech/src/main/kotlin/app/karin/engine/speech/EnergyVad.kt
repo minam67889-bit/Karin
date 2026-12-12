@@ -116,9 +116,11 @@ public class EnergyVad(
                 peakDb = level
                 events += VadEvent.SpeechStart(atMs)
             } else if (silentFor >= hangoverMs) {
-                // Report actual end of buffered audio (atMs) so sample count and timestamps match,
-                // while retaining a short natural tail for Whisper's decoder.
-                events += VadEvent.SpeechEnd(speechStartMs, atMs, BoundaryReason.SILENCE, peakDb)
+                // The segment ends where the voice ended plus one frame, not where the hangover expired:
+                // charging 750 ms of silence to every utterance inflates each segment, its storage and the
+                // decoder's work (the decision the audit patch dropped, restored deliberately).
+                val end = (lastVoiceMs + frameMs).coerceAtMost(atMs)
+                events += VadEvent.SpeechEnd(speechStartMs, end, BoundaryReason.SILENCE, peakDb)
                 inSpeech = false
                 val rate = if (level < floorDb) floorAdapt else floorRiseAdapt
                 floorDb += rate * (level - floorDb)
