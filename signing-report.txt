@@ -1,0 +1,11 @@
+apksigner: /usr/local/lib/android/sdk/build-tools/37.0.0/apksigner
+release apk: app/build/outputs/apk/release/app-release.apk
+V3.0 Signer: certificate DN: CN="Karin Personal, O=Karin, C=IR"
+V3.0 Signer: certificate SHA-256 digest: 39371969758d4c400b8036761e62b85ae986c32cd2890473b24ed2071647b96a
+V3.0 Signer: certificate SHA-1 digest: c5f22cff5cf264d6c6e03feb31521bde6eb749be
+V3.0 Signer: certificate MD5 digest: a63c6f23c764d784d231bffd1918f585
+--- debug apk ---
+V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug
+V2 Signer: certificate SHA-256 digest: 0fd937c251f5e9a856200f3173cf3071c54d43fc9fcd466e35f230a0ec77ef09
+V2 Signer: certificate SHA-1 digest: f461f3a91ad17bf4764b5a7e3c78098bf142b83e
+V2 Signer: certificate MD5 digest: b4b65fd30aa9ba15fc550e4211aa6237

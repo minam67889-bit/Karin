@@ -1,0 +1,10 @@
+    10096  1981-01-01 01:01   lib/arm64-v8a/libandroidx.graphics.path.so
+  1061024  1981-01-01 01:01   lib/arm64-v8a/libggml-base.so
+   869952  1981-01-01 01:01   lib/arm64-v8a/libggml-cpu.so
+   123616  1981-01-01 01:01   lib/arm64-v8a/libggml.so
+    46520  1981-01-01 01:01   lib/arm64-v8a/libkarin_llm.so
+   268264  1981-01-01 01:01   lib/arm64-v8a/libkarin_tdjson.so
+  2695312  1981-01-01 01:01   lib/arm64-v8a/libkarin_whisper.so
+  5071024  1981-01-01 01:01   lib/arm64-v8a/libllama.so
+   961440  1981-01-01 01:01   lib/arm64-v8a/libomp.so
+ 32416864  1981-01-01 01:01   lib/arm64-v8a/libtdjson.so

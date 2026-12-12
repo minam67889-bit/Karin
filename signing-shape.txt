@@ -1,0 +1,7 @@
+--- SIGNING_KEY shape (no content) ---
+SIGNING_KEY: 44 characters
+base64: decodable, 33 bytes
+first byte:    Z
+shape: binary (PKCS#12 expected)
+KARIN_KEYSTORE_PASSWORD set: no
+KARIN_KEY_PASSWORD set: no
